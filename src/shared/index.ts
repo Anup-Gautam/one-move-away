@@ -6,3 +6,8 @@ export * from './beamEngine.ts';
 export * from './actions.ts';
 export * from './solver.ts';
 export * from './puzzles.ts';
+export * from './events.ts';
+export * from './gameApi.ts';
+export * from './scoring.ts';
+export * from './dayCycle.ts';
+export * from './shareCard.ts';

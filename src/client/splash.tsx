@@ -1,60 +1,233 @@
 import './index.css';
 
-import { navigateTo } from '@devvit/web/client';
-import { context, requestExpandedMode } from '@devvit/web/client';
-import { StrictMode } from 'react';
+import { requestExpandedMode } from '@devvit/web/client';
+import spriteCrystalLit from './assets/sprites/crystal-lit.png';
+import spriteCrystal from './assets/sprites/crystal.png';
+import spriteSource from './assets/sprites/source.png';
+import { StrictMode, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
+import type {
+  GameCurrentResponse,
+  GameErrorResponse,
+} from '../shared/gameApi';
+import type { LeaderboardResponse } from '../shared/leaderboard';
+
+type SplashMeta = {
+  title: string;
+  dayKey: string;
+  optimalMoves: number;
+  solved: boolean;
+  tomorrowTease: string;
+  timezone: string;
+  personalBestMoves: number | null;
+  totalSolves: number;
+  movesUsed: number;
+};
+
+async function fetchSplashMeta(): Promise<SplashMeta | null> {
+  try {
+    const response = await fetch('/api/game/current');
+    const data = (await response.json()) as
+      | GameCurrentResponse
+      | GameErrorResponse;
+    if (!response.ok || ('status' in data && data.status === 'error')) {
+      return null;
+    }
+    const game = data as GameCurrentResponse;
+    return {
+      title: game.title,
+      dayKey: game.dayKey,
+      optimalMoves: game.minSolutionMoves,
+      solved: game.status === 'solved',
+      tomorrowTease: game.tomorrowTease,
+      timezone: game.timezone,
+      personalBestMoves: game.personalBestMoves,
+      totalSolves: game.totalSolves,
+      movesUsed: game.movesUsed,
+    };
+  } catch {
+    return null;
+  }
+}
+
+function formatElapsed(elapsedMs: number): string {
+  const totalSeconds = Math.max(0, Math.round(elapsedMs / 1000));
+  const minutes = Math.floor(totalSeconds / 60);
+  const seconds = totalSeconds % 60;
+  if (minutes <= 0) {
+    return `${seconds}s`;
+  }
+  return `${minutes}m ${seconds}s`;
+}
 
 export const Splash = () => {
+  const [meta, setMeta] = useState<SplashMeta | null>(null);
+  const [leaderboardOpen, setLeaderboardOpen] = useState(false);
+  const [leaderboard, setLeaderboard] = useState<LeaderboardResponse | null>(
+    null
+  );
+  const [leaderboardError, setLeaderboardError] = useState<string | null>(null);
+  const [leaderboardLoading, setLeaderboardLoading] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    void fetchSplashMeta().then((next) => {
+      if (!cancelled) {
+        setMeta(next);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const closeLeaderboard = () => {
+    setLeaderboardOpen(false);
+  };
+
+  const openLeaderboard = () => {
+    setLeaderboardOpen(true);
+    setLeaderboardLoading(true);
+    setLeaderboardError(null);
+    void fetch('/api/game/leaderboard')
+      .then(async (response) => {
+        const data = (await response.json()) as
+          | LeaderboardResponse
+          | GameErrorResponse;
+        if (!response.ok || !('entries' in data)) {
+          const message =
+            'status' in data && data.status === 'error'
+              ? data.message
+              : 'Could not load the leaderboard';
+          setLeaderboardError(message);
+          setLeaderboard(null);
+          return;
+        }
+        setLeaderboard(data);
+      })
+      .catch(() => {
+        setLeaderboardError('Could not load the leaderboard');
+      })
+      .finally(() => {
+        setLeaderboardLoading(false);
+      });
+  };
+
+  useEffect(() => {
+    if (!leaderboardOpen) {
+      return;
+    }
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setLeaderboardOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [leaderboardOpen]);
+
   return (
-    <div className="flex relative flex-col justify-center items-center min-h-screen gap-4 bg-white dark:bg-gray-900">
-      <img
-        className="object-contain w-1/2 max-w-[250px] mx-auto"
-        src="/snoo.png"
-        alt="Snoo"
-      />
-      <div className="flex flex-col items-center gap-2">
-        <h1 className="text-2xl font-bold text-center text-gray-900 dark:text-white">
-          Hey {context.username ?? 'user'} 👋
-        </h1>
-        <p className="text-base text-center text-gray-600 dark:text-gray-300">
-          Edit{' '}
-          <span className="bg-[#e5ebee] dark:bg-gray-700 px-1 py-0.5 rounded">
-            src/client/splash.tsx
-          </span>{' '}
-          to get started.
+    <div className="oma-splash">
+      <div className="oma-splash-card">
+        <p className="oma-kicker">{meta?.dayKey ?? 'Daily'}</p>
+        <h1 className="oma-splash-brand">Brasslight</h1>
+        <div className="oma-splash-shot" aria-hidden="true">
+          <img
+            className="oma-sprite oma-sprite--dir-e oma-splash-torch"
+            src={spriteSource}
+            alt=""
+            draggable={false}
+          />
+          <span className="oma-splash-laser">
+            <span className="oma-splash-laser-glow" />
+            <span className="oma-splash-laser-core" />
+          </span>
+          <span className="oma-splash-crystal">
+            <img src={spriteCrystal} alt="" draggable={false} />
+            <img
+              className="oma-splash-crystal-lit"
+              src={spriteCrystalLit}
+              alt=""
+              draggable={false}
+            />
+          </span>
+        </div>
+        {meta ? (
+          <p className="oma-splash-machine">
+            {meta.title}
+            <span className="oma-par-chip"> · Par {meta.optimalMoves}</span>
+          </p>
+        ) : null}
+        <p className="oma-splash-copy">
+          {meta?.solved
+            ? `Lit in ${meta.movesUsed}`
+            : 'Your own daily board. Turn the torch and the mirrors, open the switch, and light the crystal.'}
         </p>
+        <div className="oma-splash-actions">
+          <button
+            type="button"
+            className="oma-btn oma-btn--primary"
+            onClick={(event) => requestExpandedMode(event.nativeEvent, 'game')}
+          >
+            Play now
+          </button>
+          <button
+            type="button"
+            className="oma-btn oma-btn--ghost"
+            onClick={openLeaderboard}
+          >
+            View leaderboard
+          </button>
+        </div>
       </div>
-      <div className="flex items-center justify-center mt-5">
-        <button
-          className="flex items-center justify-center bg-[#d93900] dark:bg-orange-600 text-white w-auto h-10 rounded-full cursor-pointer transition-colors px-4 hover:bg-[#c23300] dark:hover:bg-orange-700"
-          onClick={(e) => requestExpandedMode(e.nativeEvent, 'game')}
-        >
-          Tap to Start
-        </button>
-      </div>
-      <footer className="absolute bottom-4 left-1/2 -translate-x-1/2 flex gap-3 text-[0.8em] text-gray-600 dark:text-gray-400">
-        <button
-          className="cursor-pointer hover:text-gray-900 dark:hover:text-white transition-colors"
-          onClick={() => navigateTo('https://developers.reddit.com/docs')}
-        >
-          Docs
-        </button>
-        <span className="text-gray-300 dark:text-gray-600">|</span>
-        <button
-          className="cursor-pointer hover:text-gray-900 dark:hover:text-white transition-colors"
-          onClick={() => navigateTo('https://www.reddit.com/r/Devvit')}
-        >
-          r/Devvit
-        </button>
-        <span className="text-gray-300 dark:text-gray-600">|</span>
-        <button
-          className="cursor-pointer hover:text-gray-900 dark:hover:text-white transition-colors"
-          onClick={() => navigateTo('https://discord.com/invite/R7yu2wh9Qz')}
-        >
-          Discord
-        </button>
-      </footer>
+      {leaderboardOpen ? (
+          <div className="oma-leaderboard-backdrop" onClick={closeLeaderboard}>
+            <section
+              className="oma-leaderboard"
+              role="dialog"
+              aria-modal="true"
+              aria-label="Today's leaderboard"
+              onClick={(event) => event.stopPropagation()}
+            >
+              <div className="oma-leaderboard-header">
+                <h2>Leaderboard</h2>
+                <button
+                  type="button"
+                  className="oma-leaderboard-close"
+                  onClick={closeLeaderboard}
+                >
+                  Close
+                </button>
+              </div>
+              {leaderboard ? (
+                <p className="oma-hint">{leaderboard.title}</p>
+              ) : null}
+              {leaderboardLoading ? <p className="oma-hint">Loading ranks…</p> : null}
+              {leaderboardError ? <p className="oma-hint">{leaderboardError}</p> : null}
+              {leaderboard && leaderboard.entries.length === 0 ? (
+                <p className="oma-hint">No one has lit the crystal yet.</p>
+              ) : null}
+              {leaderboard && leaderboard.entries.length > 0 ? (
+                <ol className="oma-leaderboard-list">
+                  {leaderboard.entries.map((entry) => (
+                    <li
+                      key={`${entry.rank}-${entry.username}`}
+                      className={entry.isYou ? 'is-you' : undefined}
+                    >
+                      <span className="oma-leaderboard-rank">{entry.rank}</span>
+                      <span className="oma-leaderboard-name">{entry.username}</span>
+                      <span className="oma-leaderboard-score">
+                        {entry.moves} moves · {formatElapsed(entry.elapsedMs)}
+                      </span>
+                    </li>
+                  ))}
+                </ol>
+              ) : null}
+            </section>
+          </div>
+        ) : null}
     </div>
   );
 };

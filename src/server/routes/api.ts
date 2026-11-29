@@ -5,6 +5,7 @@ import type {
   IncrementResponse,
   InitResponse,
 } from '../../shared/api';
+import { gameRoutes } from './game';
 
 type ErrorResponse = {
   status: 'error';
@@ -12,6 +13,8 @@ type ErrorResponse = {
 };
 
 export const api = new Hono();
+
+api.route('/game', gameRoutes);
 
 api.get('/init', async (c) => {
   const { postId } = context;

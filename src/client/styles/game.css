@@ -1,0 +1,1427 @@
+:root {
+  --oma-bg-0: #07101c;
+  --oma-bg-1: #122033;
+  --oma-accent: #f9d786;
+  --oma-panel: rgba(14, 26, 42, 0.94);
+  --oma-brass: #c4a15a;
+  --oma-brass-deep: #8d6b32;
+  --oma-ink: #e8eef7;
+  --oma-muted: #9aacc2;
+  --oma-energy: #53e0ff;
+  --oma-energy-dim: rgba(83, 224, 255, 0.35);
+  --oma-success: #f0c75e;
+  --oma-tile: #152638;
+  --oma-tile-edge: rgba(196, 161, 90, 0.35);
+  --oma-danger: #ff7a59;
+  --oma-font-display: 'Syne', 'Avenir Next', 'Segoe UI', sans-serif;
+  --oma-font-body: 'DM Sans', 'Avenir Next', 'Segoe UI', sans-serif;
+  --oma-ease: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.oma-app {
+  min-height: 100%;
+  position: relative;
+  isolation: isolate;
+  color: var(--oma-ink);
+  font-family: var(--oma-font-body);
+  background:
+    radial-gradient(ellipse 80% 50% at 15% -10%, rgba(196, 161, 90, 0.2), transparent 55%),
+    radial-gradient(ellipse 70% 45% at 95% 110%, rgba(83, 224, 255, 0.16), transparent 50%),
+    linear-gradient(165deg, var(--oma-bg-0), var(--oma-bg-1) 52%, #0a1626);
+}
+
+.oma-app::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  opacity: 0.06;
+  background-image: url('../assets/sprites/star.png');
+  background-size: 120px 120px;
+  background-repeat: repeat;
+  mix-blend-mode: screen;
+}
+
+.oma-shell {
+  width: min(100%, 680px);
+  margin: 0 auto;
+  padding: 1.1rem 1rem 1.75rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+  animation: oma-rise 0.55s var(--oma-ease) both;
+}
+
+.oma-status {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  align-items: flex-start;
+}
+
+.oma-kicker {
+  margin: 0;
+  text-transform: uppercase;
+  letter-spacing: 0.16em;
+  font-size: 0.68rem;
+  color: var(--oma-brass);
+  font-family: var(--oma-font-display);
+}
+
+.oma-title {
+  margin: 0.2rem 0;
+  font-size: clamp(1.35rem, 4.2vw, 1.85rem);
+  line-height: 1.08;
+  font-family: var(--oma-font-display);
+  letter-spacing: -0.01em;
+}
+
+.oma-subtitle {
+  margin: 0;
+  color: var(--oma-muted);
+  font-size: 0.82rem;
+  line-height: 1.4;
+}
+
+.oma-energy {
+  min-width: 7.75rem;
+  padding: 0.7rem 0.85rem;
+  border: 1px solid var(--oma-tile-edge);
+  background:
+    linear-gradient(180deg, rgba(83, 224, 255, 0.08), transparent 60%),
+    var(--oma-panel);
+  text-align: right;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.oma-energy-label,
+.oma-energy-note {
+  display: block;
+  color: var(--oma-muted);
+  font-size: 0.68rem;
+}
+
+.oma-energy-value {
+  display: block;
+  margin: 0.15rem 0;
+  font-size: 1.85rem;
+  line-height: 1;
+  color: var(--oma-energy);
+  font-family: var(--oma-font-display);
+  font-variant-numeric: tabular-nums;
+}
+
+.oma-board-wrap {
+  position: relative;
+}
+
+.oma-board-wrap.is-locked .oma-board-shell {
+  border-color: rgba(240, 199, 94, 0.5);
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.03),
+    0 0 28px rgba(240, 199, 94, 0.12);
+}
+
+.oma-par-chip {
+  color: var(--oma-brass);
+  font-variant-numeric: tabular-nums;
+}
+
+.oma-share {
+  padding: 0.9rem 1rem;
+  border: 1px solid rgba(196, 161, 90, 0.4);
+  background:
+    linear-gradient(150deg, rgba(196, 161, 90, 0.12), transparent 55%),
+    var(--oma-panel);
+}
+
+.oma-share-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem;
+  margin-bottom: 0.55rem;
+}
+
+.oma-share-badge {
+  font-size: 0.68rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--oma-success);
+  border: 1px solid rgba(240, 199, 94, 0.45);
+  padding: 0.2rem 0.45rem;
+}
+
+.oma-board-shell {
+  position: relative;
+  overflow: hidden;
+  width: 100%;
+  aspect-ratio: 1;
+  border-radius: 14px;
+  padding: 0.72rem;
+  border: 1px solid rgba(196, 161, 90, 0.42);
+  background:
+    linear-gradient(180deg, rgba(196, 161, 90, 0.14), transparent 24%),
+    radial-gradient(circle at 50% 46%, rgba(83, 224, 255, 0.08), transparent 62%),
+    url('../assets/sprites/sparkle.png'),
+    var(--oma-panel);
+  background-size:
+    auto,
+    auto,
+    116px 116px,
+    auto;
+  background-repeat: no-repeat, no-repeat, repeat, no-repeat;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.05),
+    0 24px 48px rgba(0, 0, 0, 0.38);
+}
+
+.oma-board-shell::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    linear-gradient(
+      135deg,
+      rgba(255, 255, 255, 0.1),
+      transparent 25%,
+      transparent 75%,
+      rgba(255, 255, 255, 0.06)
+    );
+  mix-blend-mode: soft-light;
+}
+
+.oma-board-shell::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.03) 0,
+    rgba(255, 255, 255, 0.03) 1px,
+    transparent 1px,
+    transparent 6px
+  );
+  opacity: 0.24;
+}
+
+.oma-board {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  width: 100%;
+  height: 100%;
+  gap: 0.1rem;
+  padding: 0.12rem;
+  border-radius: 10px;
+  background:
+    linear-gradient(155deg, rgba(7, 17, 30, 0.55), rgba(3, 8, 16, 0.72)),
+    rgba(4, 10, 18, 0.72);
+}
+
+.oma-board-overlay {
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+}
+
+.oma-beam {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  filter: drop-shadow(0 0 6px rgba(83, 224, 255, 0.85));
+}
+
+.oma-beam-goal-ring {
+  transform-origin: center;
+  transform-box: fill-box;
+  animation: oma-spin 4s linear infinite;
+}
+
+.oma-beam--solved {
+  animation: oma-beam-pulse 1.5s ease-in-out infinite;
+}
+
+.oma-beam-shot {
+  animation-name: oma-beam-draw;
+  animation-timing-function: ease-out;
+  animation-fill-mode: forwards;
+}
+
+.oma-beam-goal-hit {
+  opacity: 0;
+  animation: oma-impact-in 0.16s ease-out forwards;
+  animation-delay: var(--beam-draw, 0.4s);
+}
+
+.oma-tile {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  border-radius: 8px;
+  background:
+    linear-gradient(
+      156deg,
+      rgba(255, 255, 255, 0.08) 0%,
+      rgba(255, 255, 255, 0.02) 34%,
+      rgba(0, 0, 0, 0.22) 70%
+    ),
+    #14263b;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    inset 0 -2px 5px rgba(0, 0, 0, 0.28);
+  color: var(--oma-ink);
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  font: inherit;
+  transition:
+    border-color 0.15s ease,
+    box-shadow 0.15s ease,
+    transform 0.15s var(--oma-ease);
+}
+
+.oma-tile::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background: linear-gradient(180deg, rgba(83, 224, 255, 0.12), transparent 40%);
+  opacity: 0.35;
+}
+
+.oma-tile--wall {
+  border-color: rgba(164, 121, 55, 0.5);
+  background:
+    linear-gradient(160deg, rgba(255, 212, 150, 0.14), rgba(0, 0, 0, 0.18)),
+    #332617;
+}
+
+.oma-tile--source {
+  border-color: rgba(83, 224, 255, 0.72);
+  background:
+    radial-gradient(circle at 50% 50%, rgba(83, 224, 255, 0.42), transparent 68%),
+    #11283d;
+  box-shadow:
+    inset 0 0 12px rgba(83, 224, 255, 0.24),
+    inset 0 -2px 5px rgba(0, 0, 0, 0.3);
+}
+
+.oma-tile--crystal {
+  border-color: rgba(120, 196, 255, 0.55);
+  background:
+    radial-gradient(circle at 50% 45%, rgba(105, 190, 255, 0.28), transparent 65%),
+    #162338;
+}
+
+.oma-tile--crystal.oma-tile--crystal-lit {
+  border-color: rgba(255, 224, 102, 0.95);
+  background:
+    radial-gradient(circle at 50% 50%, rgba(255, 222, 89, 0.58), rgba(255, 153, 0, 0.2) 58%, transparent 78%),
+    #2b2210;
+  box-shadow:
+    inset 0 0 16px rgba(255, 217, 74, 0.48),
+    0 0 22px rgba(255, 208, 64, 0.55);
+}
+
+.oma-tile--mirror {
+  border-color: rgba(196, 161, 90, 0.72);
+  background:
+    radial-gradient(circle at 50% 50%, rgba(196, 161, 90, 0.2), transparent 68%),
+    #122c43;
+}
+
+.oma-tile--merger {
+  border-color: rgba(83, 224, 255, 0.35);
+  background: #102433;
+  overflow: visible;
+  z-index: 2;
+}
+
+.oma-tile--merger-core {
+  z-index: 3;
+}
+
+.oma-tile--merger.oma-tile--powered {
+  border-color: rgba(83, 224, 255, 0.95);
+  box-shadow:
+    inset 0 0 12px rgba(83, 224, 255, 0.45),
+    0 0 10px rgba(83, 224, 255, 0.35);
+}
+
+.oma-tile--mirror.oma-tile--lit {
+  border-color: rgba(110, 236, 255, 0.9);
+  box-shadow:
+    inset 0 0 12px rgba(83, 224, 255, 0.28),
+    0 0 12px rgba(83, 224, 255, 0.24);
+}
+
+.oma-tile--gate {
+  border-color: rgba(196, 161, 90, 0.52);
+  background:
+    linear-gradient(180deg, rgba(196, 161, 90, 0.18), transparent 45%),
+    #1b2537;
+}
+
+.oma-tile--switch {
+  border-color: rgba(126, 228, 255, 0.56);
+  background:
+    radial-gradient(circle at 50% 44%, rgba(126, 228, 255, 0.28), transparent 66%),
+    #12283a;
+}
+
+.oma-tile--circuit {
+  border-color: rgba(90, 122, 78, 0.7);
+  background:
+    linear-gradient(90deg, transparent 0 8%, rgba(196, 122, 58, 0.35) 8% 12%, transparent 12%),
+    linear-gradient(90deg, transparent 88%, rgba(196, 122, 58, 0.35) 88% 92%, transparent 92%),
+    repeating-linear-gradient(
+      90deg,
+      rgba(255, 255, 255, 0.03) 0 1px,
+      transparent 1px 7px
+    ),
+    #102418;
+}
+
+.oma-tile--circuit.oma-tile--powered {
+  border-color: rgba(83, 224, 255, 0.9);
+  box-shadow:
+    inset 0 0 14px rgba(83, 224, 255, 0.35),
+    0 0 12px rgba(83, 224, 255, 0.28);
+}
+
+.oma-tile--emitter {
+  border-color: rgba(120, 140, 160, 0.4);
+  background: #121c28;
+}
+
+.oma-tile--emitter.oma-tile--powered {
+  border-color: rgba(83, 224, 255, 0.75);
+  background:
+    radial-gradient(circle at 50% 50%, rgba(83, 224, 255, 0.35), transparent 68%),
+    #11283d;
+}
+
+.oma-tile--interactive {
+  cursor: pointer;
+}
+
+.oma-tile--interactive:hover {
+  border-color: rgba(250, 229, 169, 0.78);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.2),
+    0 0 0 1px rgba(240, 199, 94, 0.28),
+    0 0 16px rgba(126, 228, 255, 0.22);
+  transform: translateY(-1px);
+}
+
+.oma-tile--interactive:active {
+  transform: scale(0.96);
+}
+
+.oma-tile:disabled {
+  cursor: default;
+}
+
+.oma-glyph {
+  position: relative;
+  width: 82%;
+  height: 82%;
+  display: grid;
+  place-items: center;
+}
+
+.oma-sprite {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  user-select: none;
+  pointer-events: none;
+  filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.36));
+}
+
+.oma-torch-housing {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  display: grid;
+  place-items: center;
+}
+
+/* source.png natively points top-left (-135deg from East).
+   Adding +45deg points N, +135deg points E, +225deg points S, -45deg points W. */
+.oma-sprite--dir-n {
+  transform: translateY(6%) rotate(45deg);
+}
+
+.oma-sprite--dir-e {
+  transform: translateX(-6%) rotate(135deg);
+}
+
+.oma-sprite--dir-s {
+  transform: translateY(-6%) rotate(225deg);
+}
+
+.oma-sprite--dir-w {
+  transform: translateX(6%) rotate(-45deg);
+}
+
+.oma-glyph--source {
+  filter: drop-shadow(0 0 8px rgba(83, 224, 255, 0.55));
+}
+
+.oma-glyph--emitter.is-off {
+  filter: grayscale(1) brightness(0.55);
+  opacity: 0.72;
+}
+
+.oma-glyph--emitter.is-on {
+  filter: drop-shadow(0 0 8px rgba(83, 224, 255, 0.7));
+}
+
+.oma-glyph--circuit {
+  width: 100%;
+  height: 100%;
+}
+
+.oma-switch-sprite {
+  width: 92%;
+  height: 92%;
+  object-fit: contain;
+  filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.35));
+}
+
+.oma-glyph--crystal {
+  filter: drop-shadow(0 0 7px rgba(105, 195, 255, 0.45));
+  transition: transform 0.3s var(--oma-ease), filter 0.3s ease;
+}
+
+.oma-glyph--crystal.is-lit {
+  filter:
+    drop-shadow(0 0 10px rgba(255, 228, 94, 0.95))
+    drop-shadow(0 0 20px rgba(255, 174, 0, 0.75));
+  animation: oma-crystal-win-pulse 1.35s ease-in-out infinite;
+}
+
+.oma-crystal-stack {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  display: grid;
+  place-items: center;
+}
+
+.oma-crystal-half {
+  position: absolute;
+  inset: 0;
+  clip-path: inset(0 50% 0 0);
+  filter: drop-shadow(0 0 6px rgba(255, 214, 90, 0.9));
+}
+
+.oma-glyph--lens {
+  width: 92%;
+  height: 92%;
+}
+
+.oma-lens-sprite {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.35));
+}
+
+.oma-lens--dir-n {
+  transform: rotate(-90deg);
+}
+
+.oma-lens--dir-e {
+  transform: rotate(0deg);
+}
+
+.oma-lens--dir-s {
+  transform: rotate(90deg);
+}
+
+.oma-lens--dir-w {
+  transform: rotate(180deg);
+}
+
+.oma-tile--concave,
+.oma-tile--convex {
+  border-color: rgba(196, 161, 90, 0.62);
+  background:
+    radial-gradient(circle at 50% 50%, rgba(196, 161, 90, 0.28), transparent 66%),
+    #1c2830;
+}
+
+.oma-crystal-burst {
+  position: absolute;
+  inset: -14%;
+  border-radius: 50%;
+  background:
+    conic-gradient(
+      from 0deg,
+      transparent 0deg,
+      rgba(255, 232, 117, 0.55) 20deg,
+      transparent 40deg,
+      rgba(255, 232, 117, 0.45) 80deg,
+      transparent 100deg,
+      rgba(255, 232, 117, 0.55) 140deg,
+      transparent 160deg,
+      rgba(255, 232, 117, 0.45) 200deg,
+      transparent 220deg,
+      rgba(255, 232, 117, 0.55) 260deg,
+      transparent 280deg,
+      rgba(255, 232, 117, 0.45) 320deg,
+      transparent 340deg
+    );
+  pointer-events: none;
+  animation: oma-spin 6s linear infinite;
+}
+
+.oma-crystal-sprite {
+  position: relative;
+  z-index: 1;
+}
+
+.oma-glyph--mirror {
+  width: 88%;
+  height: 88%;
+}
+
+.oma-mirror-aim {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  transform-origin: center;
+  transition: transform 0.28s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.oma-mirror-turret {
+  position: absolute;
+  inset: 2%;
+  border-radius: 50%;
+  background: radial-gradient(
+    circle,
+    rgba(196, 161, 90, 0.16) 0%,
+    rgba(12, 26, 42, 0.65) 68%,
+    transparent 72%
+  );
+  pointer-events: none;
+}
+
+.oma-mirror-turret-svg {
+  width: 100%;
+  height: 100%;
+  opacity: 0.78;
+  transition: transform 0.28s var(--oma-ease), opacity 0.2s ease;
+}
+
+.oma-tile--mirror:hover .oma-mirror-turret-svg {
+  opacity: 1;
+  transform: rotate(25deg);
+}
+
+.oma-mirror-rotor {
+  position: relative;
+  width: 96%;
+  height: 96%;
+  display: grid;
+  place-items: center;
+  transition: transform 0.28s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.oma-mirror-rotor.is-left {
+  transform: rotate(45deg);
+}
+
+.oma-mirror-rotor.is-right {
+  transform: rotate(-45deg);
+}
+
+.oma-mirror-rotor.is-back {
+  transform: rotate(0deg);
+}
+
+.oma-mirror-rotor.is-through {
+  transform: rotate(90deg);
+  opacity: 0.4;
+}
+
+.oma-mirror-sprite {
+  width: 100%;
+  height: 100%;
+  filter: drop-shadow(0 2px 5px rgba(0, 0, 0, 0.5));
+}
+
+.oma-glyph--mirror.is-lit .oma-mirror-sprite {
+  filter:
+    drop-shadow(0 0 8px rgba(105, 236, 255, 0.9))
+    drop-shadow(0 2px 4px rgba(0, 0, 0, 0.45));
+}
+
+.oma-mirror--through .oma-mirror-sprite {
+  filter: none;
+}
+
+.oma-mirror-glint {
+  position: absolute;
+  left: 16%;
+  right: 16%;
+  top: 50%;
+  height: 2px;
+  transform: translateY(-50%);
+  border-radius: 999px;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgba(255, 255, 255, 0.95),
+    transparent
+  );
+  box-shadow: 0 0 6px rgba(132, 224, 255, 0.9);
+  pointer-events: none;
+}
+
+.oma-mirror--through .oma-mirror-glint {
+  opacity: 0.25;
+}
+
+.oma-mirror-cue {
+  position: absolute;
+  inset: 8%;
+  z-index: 4;
+  overflow: visible;
+  pointer-events: none;
+  opacity: 0.82;
+}
+
+.oma-cue-in {
+  fill: none;
+  stroke: rgba(186, 246, 255, 0.8);
+  stroke-width: 3;
+  stroke-linecap: round;
+}
+
+.oma-cue-out {
+  fill: #b6f6ff;
+  stroke: rgba(7, 19, 28, 0.55);
+  stroke-width: 1;
+  stroke-linejoin: round;
+}
+
+.oma-cue-return {
+  fill: none;
+  stroke: #b6f6ff;
+  stroke-width: 3.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.oma-glyph--mirror.is-aimed .oma-mirror-cue,
+.oma-glyph--mirror.is-lit .oma-mirror-cue {
+  opacity: 1;
+  filter: drop-shadow(0 0 2px rgba(83, 224, 255, 0.7));
+}
+
+.oma-glyph--merger {
+  position: absolute;
+  inset: 0;
+  width: auto;
+  height: auto;
+  overflow: visible;
+}
+
+.oma-merger-glass {
+  position: absolute;
+  border: 2px solid #c4a15a;
+  background:
+    linear-gradient(90deg, rgba(83, 224, 255, 0.15), rgba(83, 224, 255, 0.55), rgba(83, 224, 255, 0.15));
+  box-shadow: inset 0 0 8px rgba(83, 224, 255, 0.35);
+  pointer-events: none;
+}
+
+.oma-merger--v .oma-merger-glass {
+  width: 62%;
+  height: 300%;
+  left: 19%;
+  border-radius: 999px;
+}
+
+.oma-merger--v.oma-merger--core .oma-merger-glass {
+  top: -100%;
+}
+
+.oma-merger--h .oma-merger-glass {
+  height: 62%;
+  width: 300%;
+  top: 19%;
+  border-radius: 999px;
+}
+
+.oma-merger--h.oma-merger--core .oma-merger-glass {
+  left: -100%;
+}
+
+.oma-merger-arrow {
+  position: absolute;
+  width: 0;
+  height: 0;
+  z-index: 2;
+  border-style: solid;
+}
+
+.oma-merger--out-e .oma-merger-arrow {
+  border-width: 0.28rem 0 0.28rem 0.42rem;
+  border-color: transparent transparent transparent #53e0ff;
+}
+
+.oma-merger--out-w .oma-merger-arrow {
+  border-width: 0.28rem 0.42rem 0.28rem 0;
+  border-color: transparent #53e0ff transparent transparent;
+}
+
+.oma-merger--out-n .oma-merger-arrow {
+  border-width: 0 0.28rem 0.42rem 0.28rem;
+  border-color: transparent transparent #53e0ff transparent;
+}
+
+.oma-merger--out-s .oma-merger-arrow {
+  border-width: 0.42rem 0.28rem 0 0.28rem;
+  border-color: #53e0ff transparent transparent transparent;
+}
+
+.oma-glyph--merger.is-on .oma-merger-glass {
+  background:
+    linear-gradient(90deg, rgba(83, 224, 255, 0.35), rgba(180, 255, 255, 0.85), rgba(83, 224, 255, 0.35));
+  box-shadow:
+    inset 0 0 10px rgba(180, 255, 255, 0.7),
+    0 0 8px rgba(83, 224, 255, 0.65);
+}
+
+.oma-rotate-badge {
+  position: absolute;
+  right: -2%;
+  bottom: -4%;
+  width: 0.72rem;
+  height: 0.72rem;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 0.48rem;
+  line-height: 1;
+  color: #071320;
+  background: linear-gradient(145deg, #ffe28a, #c49a45);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.45);
+  pointer-events: none;
+}
+
+.oma-glyph--wall .oma-sprite {
+  width: 88%;
+  height: 88%;
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.34));
+}
+
+.oma-glyph--empty {
+  width: 62%;
+  height: 62%;
+  border: 1px dashed rgba(255, 255, 255, 0.15);
+  border-radius: 5px;
+  opacity: 0.35;
+}
+
+.oma-banner {
+  padding: 0.85rem 0.95rem;
+  border: 1px solid var(--oma-tile-edge);
+  background: var(--oma-panel);
+}
+
+.oma-hint,
+.oma-banner p {
+  margin: 0;
+  color: var(--oma-muted);
+  font-size: 0.88rem;
+  line-height: 1.4;
+}
+
+.oma-controls-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.7rem;
+}
+
+.oma-btn {
+  border: 1px solid transparent;
+  padding: 0.6rem 1rem;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    transform 0.15s var(--oma-ease),
+    filter 0.15s ease,
+    border-color 0.15s ease;
+}
+
+.oma-btn:hover {
+  filter: brightness(1.06);
+}
+
+.oma-btn:active {
+  transform: translateY(1px);
+}
+
+.oma-btn--primary {
+  background: linear-gradient(180deg, #d8b36a, var(--oma-brass-deep));
+  color: #1a1206;
+  box-shadow: 0 8px 20px rgba(141, 107, 50, 0.28);
+}
+
+.oma-btn--ghost {
+  background: transparent;
+  border-color: var(--oma-tile-edge);
+  color: var(--oma-ink);
+}
+
+.oma-banner--win {
+  border-color: rgba(240, 199, 94, 0.55);
+  background:
+    linear-gradient(160deg, rgba(240, 199, 94, 0.12), transparent 55%),
+    var(--oma-panel);
+  box-shadow: 0 0 28px rgba(240, 199, 94, 0.16);
+  animation: oma-rise 0.45s var(--oma-ease) both;
+}
+
+.oma-banner h2 {
+  margin: 0 0 0.25rem;
+  font-family: var(--oma-font-display);
+  font-size: 1.2rem;
+}
+
+.oma-banner--win h2 {
+  margin: 0 0 0.35rem;
+  font-family: var(--oma-font-display);
+  color: var(--oma-success);
+}
+
+.oma-banner--neutral {
+  border-color: rgba(154, 172, 194, 0.4);
+}
+
+.oma-feed {
+  padding: 0.8rem 0.95rem;
+  border: 1px solid var(--oma-tile-edge);
+  background: var(--oma-panel);
+}
+
+.oma-feed-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem;
+  margin-bottom: 0.5rem;
+}
+
+.oma-feed-title {
+  margin: 0;
+  font-size: 0.92rem;
+  font-family: var(--oma-font-display);
+}
+
+.oma-live-dot {
+  font-size: 0.7rem;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.oma-live-dot.is-on {
+  color: #7dffb2;
+}
+
+.oma-live-dot.is-off {
+  color: var(--oma-muted);
+}
+
+.oma-feed-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.32rem;
+}
+
+.oma-feed-list li {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.75rem;
+  color: var(--oma-ink);
+  font-size: 0.84rem;
+  padding: 0.2rem 0;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.04);
+}
+
+.oma-feed-list li:last-child {
+  border-bottom: none;
+}
+
+.oma-feed-meta {
+  color: var(--oma-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.oma-picker {
+  padding: 0.8rem 0.95rem;
+  border: 1px solid var(--oma-tile-edge);
+  background: var(--oma-panel);
+}
+
+.oma-charge {
+  margin: 0;
+  text-align: center;
+  font-family: var(--oma-font-display);
+  letter-spacing: 0.08em;
+  color: var(--oma-success);
+}
+
+.oma-reset {
+  margin: 0;
+  text-align: center;
+  color: var(--oma-muted);
+  font-size: 0.78rem;
+}
+
+.oma-level-row {
+  display: flex;
+  gap: 0.4rem;
+  overflow-x: auto;
+}
+
+.oma-level-chip {
+  flex: 0 0 auto;
+  width: 2.4rem;
+  height: 2.4rem;
+  font-size: 0.72rem;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(7, 16, 28, 0.55);
+  color: var(--oma-ink);
+  font-family: var(--oma-font-display);
+  cursor: pointer;
+}
+
+.oma-level-chip.is-active {
+  border-color: rgba(196, 161, 90, 0.8);
+  background: rgba(196, 161, 90, 0.2);
+  color: var(--oma-brass);
+  cursor: default;
+}
+
+.oma-level-chip:disabled:not(.is-active) {
+  opacity: 0.45;
+}
+
+.oma-level-name {
+  margin: 0.45rem 0 0;
+  color: var(--oma-muted);
+  font-size: 0.78rem;
+}
+
+.oma-splash {
+  min-height: 100%;
+  display: grid;
+  place-items: center;
+  padding: 1.35rem;
+  text-align: center;
+  color: var(--oma-ink);
+  font-family: var(--oma-font-body);
+  background:
+    radial-gradient(ellipse 90% 55% at 50% -5%, rgba(83, 224, 255, 0.18), transparent 48%),
+    radial-gradient(ellipse 60% 40% at 80% 100%, rgba(196, 161, 90, 0.14), transparent 50%),
+    linear-gradient(168deg, #07101c, #15263a 58%, #0b1726);
+}
+
+.oma-splash-card {
+  width: min(100%, 26rem);
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+  align-items: center;
+  animation: oma-rise 0.65s var(--oma-ease) both;
+}
+
+.oma-splash-brand {
+  margin: 0;
+  font-family: var(--oma-font-display);
+  font-size: clamp(2.15rem, 8.5vw, 3rem);
+  letter-spacing: 0.01em;
+  line-height: 1;
+  text-shadow: 0 0 40px rgba(196, 161, 90, 0.18);
+}
+
+.oma-splash-machine {
+  margin: 0;
+  font-family: var(--oma-font-display);
+  font-size: 1.05rem;
+  color: var(--oma-brass);
+}
+
+.oma-splash-copy {
+  margin: 0;
+  color: var(--oma-muted);
+  max-width: 22rem;
+  line-height: 1.45;
+}
+
+.oma-splash-shot {
+  width: min(100%, 18rem);
+  height: 4.6rem;
+  display: flex;
+  align-items: center;
+  gap: 0.15rem;
+}
+
+.oma-splash-torch {
+  width: 3.4rem;
+  height: 3.4rem;
+  flex: 0 0 auto;
+}
+
+.oma-splash-laser {
+  position: relative;
+  flex: 1 1 auto;
+  height: 0.55rem;
+  transform-origin: left center;
+  animation: oma-splash-fire 2.6s ease-out infinite;
+}
+
+.oma-splash-laser-glow,
+.oma-splash-laser-core {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  border-radius: 999px;
+}
+
+.oma-splash-laser-glow {
+  height: 0.42rem;
+  background: rgba(83, 224, 255, 0.45);
+  box-shadow: 0 0 14px rgba(83, 224, 255, 0.85);
+}
+
+.oma-splash-laser-core {
+  height: 0.14rem;
+  background: linear-gradient(90deg, #8ef4ff, #ffffff);
+}
+
+.oma-splash-crystal {
+  position: relative;
+  width: 2.5rem;
+  height: 2.5rem;
+  flex: 0 0 auto;
+}
+
+.oma-splash-crystal img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.oma-splash-crystal-lit {
+  opacity: 0;
+  animation: oma-splash-hit 2.6s ease-out infinite;
+}
+
+.oma-splash-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.55rem;
+  width: 100%;
+}
+
+.oma-splash-actions .oma-btn {
+  margin-top: 0;
+  min-width: 9.5rem;
+}
+
+.oma-leaderboard-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: grid;
+  place-items: center;
+  padding: 1.25rem;
+  background: rgba(4, 8, 14, 0.72);
+}
+
+.oma-leaderboard {
+  width: min(100%, 22rem);
+  max-height: min(70vh, 28rem);
+  overflow: auto;
+  text-align: left;
+  padding: 1rem 1rem 1.1rem;
+  border: 1px solid rgba(196, 161, 90, 0.45);
+  background:
+    linear-gradient(180deg, rgba(196, 161, 90, 0.12), transparent 28%),
+    #101c2c;
+  box-shadow: 0 24px 48px rgba(0, 0, 0, 0.45);
+}
+
+.oma-leaderboard-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 0.35rem;
+}
+
+.oma-leaderboard-header h2 {
+  margin: 0;
+  font-family: var(--oma-font-display);
+  font-size: 1.25rem;
+}
+
+.oma-leaderboard-close {
+  border: 0;
+  background: transparent;
+  color: var(--oma-muted);
+  font: inherit;
+  cursor: pointer;
+}
+
+.oma-leaderboard-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.oma-leaderboard-list li {
+  display: grid;
+  grid-template-columns: 1.6rem 1fr auto;
+  gap: 0.55rem;
+  align-items: baseline;
+  padding: 0.4rem 0.55rem;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(7, 16, 28, 0.45);
+}
+
+.oma-leaderboard-list li.is-you {
+  border-color: rgba(196, 161, 90, 0.7);
+}
+
+.oma-leaderboard-rank {
+  font-family: var(--oma-font-display);
+  color: var(--oma-brass);
+}
+
+.oma-leaderboard-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.oma-leaderboard-score {
+  color: var(--oma-muted);
+  font-size: 0.78rem;
+}
+
+.oma-loading {
+  min-height: 40vh;
+  display: grid;
+  place-items: center;
+  gap: 0.75rem;
+  text-align: center;
+}
+
+.oma-loading-pulse {
+  width: 3rem;
+  height: 3rem;
+  border: 1px solid var(--oma-tile-edge);
+  background:
+    linear-gradient(135deg, rgba(83, 224, 255, 0.2), transparent 50%),
+    var(--oma-panel);
+  animation: oma-pulse 1.4s ease-in-out infinite;
+}
+
+@keyframes oma-rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes oma-splash-fire {
+  0% {
+    transform: scaleX(0.04);
+    opacity: 0.35;
+  }
+  18% {
+    opacity: 1;
+  }
+  68% {
+    transform: scaleX(1);
+    opacity: 1;
+  }
+  84% {
+    transform: scaleX(1);
+    opacity: 1;
+  }
+  100% {
+    transform: scaleX(1);
+    opacity: 0;
+  }
+}
+
+@keyframes oma-splash-hit {
+  0%,
+  60% {
+    opacity: 0;
+  }
+  72%,
+  86% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes oma-beam-draw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes oma-impact-in {
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes oma-beam-pulse {
+  0%,
+  100% {
+    filter: drop-shadow(0 0 7px rgba(255, 218, 92, 0.8));
+    opacity: 0.94;
+  }
+  50% {
+    filter: drop-shadow(0 0 15px rgba(255, 228, 115, 1));
+    opacity: 1;
+  }
+}
+
+@keyframes oma-crystal-win-pulse {
+  0%,
+  100% {
+    transform: scale(1.02);
+  }
+  50% {
+    transform: scale(1.14);
+  }
+}
+
+@keyframes oma-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes oma-pulse {
+  0%,
+  100% {
+    opacity: 0.55;
+    transform: scale(0.96);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@media (max-width: 520px) {
+  .oma-shell {
+    padding: 0.85rem 0.75rem 1.4rem;
+    gap: 0.75rem;
+  }
+
+  .oma-status {
+    flex-direction: column;
+  }
+
+  .oma-energy {
+    width: 100%;
+    text-align: left;
+    display: flex;
+    align-items: baseline;
+    gap: 0.75rem;
+  }
+
+  .oma-energy-value {
+    font-size: 1.4rem;
+  }
+
+  .oma-board-shell {
+    padding: 0.45rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .oma-shell,
+  .oma-splash-card,
+  .oma-banner--win,
+  .oma-loading-pulse,
+  .oma-beam--solved,
+  .oma-beam-shot,
+  .oma-beam-goal-hit,
+  .oma-splash-laser,
+  .oma-splash-crystal-lit {
+    animation: none;
+  }
+
+  .oma-splash-laser {
+    transform: none;
+    opacity: 1;
+  }
+
+  .oma-splash-crystal-lit {
+    opacity: 1;
+  }
+
+  .oma-beam-shot {
+    stroke-dashoffset: 0;
+  }
+
+  .oma-beam-goal-hit {
+    opacity: 1;
+  }
+
+  .oma-tile,
+  .oma-btn {
+    transition: none;
+  }
+}

@@ -1,6 +1,13 @@
 {
   "$schema": "https://developers.reddit.com/schema/config-file.v1.json",
   "name": "one-move-away",
+  "permissions": {
+    "redis": true,
+    "realtime": true,
+    "reddit": {
+      "enable": true
+    }
+  },
   "post": {
     "dir": "dist/client",
     "entrypoints": {
@@ -21,17 +28,17 @@
     "items": [
       {
         "label": "Create a new post",
-        "description": "One Move Away",
+        "description": "Brasslight",
         "location": "subreddit",
         "forUserType": "moderator",
         "endpoint": "/internal/menu/post-create"
       },
       {
-        "label": "Example form",
-        "description": "Show a simple form",
+        "label": "Seed / refresh today's puzzle",
+        "description": "Ensure Redis has today's puzzle",
         "location": "subreddit",
         "forUserType": "moderator",
-        "endpoint": "/internal/menu/example-form"
+        "endpoint": "/internal/menu/seed-game"
       }
     ]
   },
