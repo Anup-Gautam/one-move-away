@@ -112,6 +112,7 @@ export type StoredUserStats = {
 
 export type GameErrorCode =
   | 'GAME_LOAD_FAILED'
+  | 'NOT_READY'
   | 'NOT_FOUND'
   | 'UNAUTHORIZED'
   | 'VERSION_CONFLICT'

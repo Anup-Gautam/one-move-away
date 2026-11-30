@@ -3,7 +3,6 @@ import './index.css';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { GameBoard } from './components/GameBoard';
-import { PuzzlePicker } from './components/PuzzlePicker';
 import { ResultBanner } from './components/ResultBanner';
 import { StatusBar } from './components/StatusBar';
 import { TomorrowTease } from './components/TomorrowTease';
@@ -26,14 +25,19 @@ export const App = () => {
   }
 
   if (game.loadState === 'error' || !game.board || !game.beam) {
+    const waiting = game.errorMessage?.includes("isn't up yet") ?? false;
     return (
       <div className="oma-app">
         <div className="oma-shell">
           <section className="oma-banner oma-banner--neutral">
             <h2 className="oma-title" style={{ fontSize: '1.15rem' }}>
-              Machine offline
+              {waiting ? "Today's puzzle isn't up yet" : "Couldn't load today's puzzle"}
             </h2>
-            <p>{game.errorMessage ?? 'Unknown error'}</p>
+            <p>
+              {waiting
+                ? 'A new board is posted once each day.'
+                : (game.errorMessage ?? 'Try again in a moment.')}
+            </p>
             <div className="oma-controls-actions">
               <button
                 type="button"
@@ -76,21 +80,15 @@ export const App = () => {
           </p>
         ) : null}
 
-        {game.lastAction && !game.isLocked ? (
+        {game.isWon ? (
+          <p className="oma-hint" aria-live="polite">
+            Crystal lit · {game.movesUsed} moves
+            {game.isNewPersonalBest ? ' · new best' : ''}
+          </p>
+        ) : game.lastAction ? (
           <p className="oma-hint" aria-live="polite">
             {game.submitting ? '…' : game.lastAction}
           </p>
-        ) : null}
-
-        {game.catalog.length > 0 ? (
-          <PuzzlePicker
-            puzzles={game.catalog}
-            currentDefinitionId={game.catalogDefinitionId}
-            busy={game.selectingPuzzle || game.submitting}
-            onSelect={(definitionId) => {
-              void game.selectPuzzle(definitionId);
-            }}
-          />
         ) : null}
 
         {game.isExpired ? (

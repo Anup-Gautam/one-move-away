@@ -1,13 +1,17 @@
-import { reddit } from '@devvit/web/server';
-import { ensureDailyGame } from '../services/PuzzleService';
+import { dayKeyFromDate } from '../../shared/dayCycle';
+import { postedLevelPostId, publishDueLevel } from '../services/levelQueue';
 
 export const createPost = async () => {
-  const game = await ensureDailyGame();
-  const post = await reddit.submitCustomPost({
-    title: `Brasslight — ${game.title}`,
-  });
+  const today = dayKeyFromDate();
+  const existing = await postedLevelPostId(today);
+  if (existing) {
+    return { id: existing };
+  }
 
-  await ensureDailyGame({ postId: post.id });
-
-  return post;
+  const published = await publishDueLevel();
+  const id = published?.postId ?? (await postedLevelPostId(today));
+  if (!id) {
+    throw new Error('Today’s puzzle is already being posted');
+  }
+  return { id };
 };

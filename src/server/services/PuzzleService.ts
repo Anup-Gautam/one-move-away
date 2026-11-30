@@ -1,4 +1,5 @@
 import { context, reddit } from '@devvit/web/server';
+import { layoutSignature } from '../../shared/board';
 import { DAILY_MOVE_BUDGET, MIN_SOLUTION_MOVES } from '../../shared/constants';
 import {
   buildTomorrowTease,
@@ -18,6 +19,7 @@ import type {
 } from '../../shared/gameApi';
 import type { Board } from '../../shared/types';
 import { gameRepository } from '../repositories/GameRepository';
+import { dailyFromPost } from './levelQueue';
 
 function cloneBoard(board: Board): Board {
   return {
@@ -26,24 +28,39 @@ function cloneBoard(board: Board): Board {
   };
 }
 
-function layoutSignature(board: Board): string {
-  return board.tiles
-    .filter((tile) => tile.type !== 'empty')
-    .map((tile) =>
-      [
-        tile.id,
-        tile.type,
-        tile.x,
-        tile.y,
-        tile.mirror ?? '',
-        tile.direction ?? '',
-        tile.targetId ?? '',
-        tile.groupId ?? '',
-        tile.part ?? '',
-      ].join(':')
-    )
-    .sort()
-    .join('|');
+type DailySource = {
+  id: string;
+  title: string;
+  board: Board;
+};
+
+async function sourceForNewDaily(
+  dayKey: string,
+  definitionId?: string
+): Promise<DailySource> {
+  if (definitionId) {
+    const chosen = PUZZLES.find((puzzle) => puzzle.id === definitionId);
+    if (!chosen) {
+      throw new Error('No puzzle definitions available');
+    }
+    return { id: chosen.id, title: chosen.title, board: chosen.board };
+  }
+
+  const used = await gameRepository.usedLayoutSignatures();
+  if (PUZZLES.length > 0) {
+    const index =
+      Math.abs(
+        [...dayKey].reduce((sum, char) => sum + char.charCodeAt(0), 0)
+      ) % PUZZLES.length;
+    for (let offset = 0; offset < PUZZLES.length; offset += 1) {
+      const puzzle = PUZZLES[(index + offset) % PUZZLES.length];
+      if (puzzle && !used.has(layoutSignature(puzzle.board))) {
+        return { id: puzzle.id, title: puzzle.title, board: puzzle.board };
+      }
+    }
+  }
+
+  throw new Error('No puzzle definitions available');
 }
 
 /** Replace a saved daily when its published layout has changed, and drop the caller's old run. */
@@ -79,14 +96,6 @@ async function syncDailyToPublished(
   return updated;
 }
 
-function definitionForDay(dayKey: string) {
-  const index =
-    Math.abs(
-      [...dayKey].reduce((sum, char) => sum + char.charCodeAt(0), 0)
-    ) % PUZZLES.length;
-  return PUZZLES[index] ?? PUZZLES[0];
-}
-
 async function previousTitle(): Promise<string | undefined> {
   const previousId = await gameRepository.getPreviousPuzzleId();
   if (!previousId) {
@@ -104,16 +113,6 @@ export async function ensureDailyGame(options?: {
 }): Promise<StoredDailyPuzzle> {
   const now = options?.now ?? new Date();
   const dayKey = dayKeyFromDate(now);
-  const definition =
-    (options?.definitionId
-      ? PUZZLES.find((puzzle) => puzzle.id === options.definitionId)
-      : undefined) ??
-    definitionForDay(dayKey) ??
-    PUZZLES[0];
-
-  if (!definition) {
-    throw new Error('No puzzle definitions available');
-  }
 
   const existingId = await gameRepository.getCurrentPuzzleId();
   if (existingId) {
@@ -126,7 +125,7 @@ export async function ensureDailyGame(options?: {
     ) {
       if (options?.postId) {
         await gameRepository.linkPost(options.postId, existing.puzzleId);
-        if (existing.postId !== options.postId) {
+        if (!existing.postId) {
           const linked = { ...existing, postId: options.postId };
           await gameRepository.saveDaily(linked);
           return syncDailyToPublished(linked);
@@ -140,6 +139,8 @@ export async function ensureDailyGame(options?: {
       await gameRepository.archiveDaily(existing);
     }
   }
+
+  const definition = await sourceForNewDaily(dayKey, options?.definitionId);
 
   // Idempotent create if today's puzzle row already exists (e.g. race).
   const puzzleId = `${definition.id}-${dayKey}`;
@@ -170,6 +171,10 @@ export async function ensureDailyGame(options?: {
   };
 
   await gameRepository.saveDaily(daily);
+  await gameRepository.markLayoutUsed(
+    layoutSignature(definition.board),
+    daily.puzzleId
+  );
   await gameRepository.setCurrentPuzzleId(daily.puzzleId);
   if (options?.postId) {
     await gameRepository.linkPost(options.postId, daily.puzzleId);
@@ -270,9 +275,51 @@ export async function getTodayLeaderboard(): Promise<LeaderboardResponse> {
   };
 }
 
+export class DailyNotReadyError extends Error {
+  constructor() {
+    super("Today's puzzle isn't up yet.");
+    this.name = 'DailyNotReadyError';
+  }
+}
+
 export async function resolveGameForRequest(): Promise<StoredDailyPuzzle> {
-  const postId = context.postId;
-  return ensureDailyGame({ postId: postId ?? undefined });
+  const postId = context.postId ?? undefined;
+  if (postId) {
+    const owned = await dailyFromPost(postId);
+    if (owned) {
+      return owned;
+    }
+  }
+
+  const today = dayKeyFromDate();
+  const currentId = await gameRepository.getCurrentPuzzleId();
+  if (currentId) {
+    const current = await gameRepository.getDaily(currentId);
+    if (
+      current &&
+      current.dayKey === today &&
+      current.startBoard?.tiles?.length &&
+      !current.archivedAt
+    ) {
+      if (postId) {
+        await gameRepository.linkPost(postId, current.puzzleId);
+      }
+      return current;
+    }
+  }
+
+  const postedId = await gameRepository.postedPostId(today);
+  if (postedId) {
+    const daily = await gameRepository.getDaily(`post-${postedId}`);
+    if (daily) {
+      if (postId) {
+        await gameRepository.linkPost(postId, daily.puzzleId);
+      }
+      return daily;
+    }
+  }
+
+  throw new DailyNotReadyError();
 }
 
 /** Playtest catalog of every published machine. */

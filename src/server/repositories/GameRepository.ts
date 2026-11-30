@@ -268,6 +268,80 @@ export class GameRepository {
     }
     return entries;
   }
+
+  async usedLayoutSignatures(): Promise<Set<string>> {
+    const rows = await redis.hGetAll('game:used-layouts');
+    return new Set(Object.keys(rows));
+  }
+
+  async layoutWasUsed(signature: string): Promise<boolean> {
+    const value = await redis.hGet('game:used-layouts', signature);
+    return value != null;
+  }
+
+  async markLayoutUsed(signature: string, puzzleId: string): Promise<void> {
+    await redis.hSet('game:used-layouts', { [signature]: puzzleId });
+  }
+
+  async postedPostId(dayKey: string): Promise<string | null> {
+    const value = await redis.hGet('game:posted-days', dayKey);
+    if (!value || value === 'pending') {
+      return null;
+    }
+    return value;
+  }
+
+  async claimDay(dayKey: string): Promise<boolean> {
+    const existing = await redis.hGet('game:posted-days', dayKey);
+    if (existing && existing !== 'pending') {
+      return false;
+    }
+    await redis.hSet('game:posted-days', { [dayKey]: 'pending' });
+    return true;
+  }
+
+  async clearDayClaim(dayKey: string): Promise<void> {
+    const existing = await redis.hGet('game:posted-days', dayKey);
+    if (existing === 'pending') {
+      await redis.hDel('game:posted-days', [dayKey]);
+    }
+  }
+
+  async markDayPosted(dayKey: string, postId: string): Promise<void> {
+    await redis.hSet('game:posted-days', { [dayKey]: postId });
+  }
+
+  async queueLevel(member: string, postAtMs: number): Promise<void> {
+    await redis.zAdd('game:level-queue', { member, score: postAtMs });
+  }
+
+  async queuedLevels(): Promise<{ member: string; score: number }[]> {
+    return redis.zRange('game:level-queue', 0, 499, { by: 'rank' });
+  }
+
+  async dueLevels(nowMs: number): Promise<{ member: string; score: number }[]> {
+    return redis.zRange('game:level-queue', 0, nowMs, { by: 'score' });
+  }
+
+  async removeQueued(member: string): Promise<void> {
+    await redis.zRem('game:level-queue', [member]);
+  }
+
+  async holdPublishLock(dayKey: string): Promise<boolean> {
+    const key = `game:publish-lock:${dayKey}`;
+    const existing = await redis.get(key);
+    if (existing) {
+      return false;
+    }
+    await redis.set(key, '1', {
+      expiration: new Date(Date.now() + 120_000),
+    });
+    return true;
+  }
+
+  async releasePublishLock(dayKey: string): Promise<void> {
+    await redis.del(`game:publish-lock:${dayKey}`);
+  }
 }
 
 export const gameRepository = new GameRepository();

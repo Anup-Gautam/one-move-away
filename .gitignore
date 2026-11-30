@@ -2,3 +2,9 @@ node_modules
 .DS_Store
 dist
 .env
+
+# Unpublished puzzle layouts. Queue these from the mod menu.
+# They stay on this machine and are not part of the app bundle.
+src/shared/levelPack.ts
+private-levels/
+*.private.json

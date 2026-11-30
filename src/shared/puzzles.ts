@@ -9,7 +9,6 @@ import {
   isSolved,
   shortestSolution,
 } from './solver.ts';
-import { LEVEL_PACK } from './levelPack.ts';
 import type { Board, Direction, Tile } from './types.ts';
 
 export type PuzzleDefinition = {
@@ -23,19 +22,29 @@ export type PuzzleDefinition = {
   optimalRoutes: number;
 };
 
-function buildPuzzleBoard(
+export function boardFromParts(
   source: { x: number; y: number; direction: Direction },
-  crystal: { x: number; y: number },
+  crystal: { x: number; y: number; requiredHits?: number },
   overlays: Tile[]
 ): Board {
-  return replaceTiles(createMinimalBoard({ source, crystal }), overlays);
+  const board = replaceTiles(
+    createMinimalBoard({ source, crystal }),
+    overlays.filter((tile) => tile.type !== 'source')
+  );
+  if (crystal.requiredHits) {
+    const tile = board.tiles.find((entry) => entry.type === 'crystal');
+    if (tile && tile.requiredHits == null) {
+      tile.requiredHits = crystal.requiredHits;
+    }
+  }
+  return board;
 }
 
 /**
  * 001 — concave lens, both rays must hit the crystal.
  * The torch starts pointed away. One south mirror is already correct.
  */
-const puzzle001Board = buildPuzzleBoard(
+const puzzle001Board = boardFromParts(
   { x: 0, y: 4, direction: 'N' },
   { x: 8, y: 4 },
   [
@@ -53,7 +62,7 @@ const puzzle001Board = buildPuzzleBoard(
  * 002 — one mirror on the real path has to be set to pass-through.
  * The torch starts facing a wall.
  */
-const puzzle002Board = buildPuzzleBoard(
+const puzzle002Board = boardFromParts(
   { x: 0, y: 8, direction: 'N' },
   { x: 9, y: 7 },
   [
@@ -69,7 +78,7 @@ const puzzle002Board = buildPuzzleBoard(
 /**
  * 003 — the torch needs three turns before the east corridor even starts.
  */
-const puzzle003Board = buildPuzzleBoard(
+const puzzle003Board = boardFromParts(
   { x: 0, y: 6, direction: 'S' },
   { x: 9, y: 7 },
   [
@@ -87,7 +96,7 @@ const puzzle003Board = buildPuzzleBoard(
  * 004 — a staircase into a circuit. The relay torch finishes the crystal.
  * M3 already aims the right way.
  */
-const puzzle004Board = buildPuzzleBoard(
+const puzzle004Board = boardFromParts(
   { x: 0, y: 8, direction: 'N' },
   { x: 9, y: 6 },
   [
@@ -105,7 +114,7 @@ const puzzle004Board = buildPuzzleBoard(
 /**
  * 005 — concave split into a 3-tile lens. The lens fires only after both wings are lit.
  */
-const puzzle005Board = buildPuzzleBoard(
+const puzzle005Board = boardFromParts(
   { x: 0, y: 1, direction: 'E' },
   { x: 9, y: 4 },
   [
@@ -125,7 +134,7 @@ const puzzle005Board = buildPuzzleBoard(
 /**
  * 006 — the same wide lens, turned so the joined beam leaves downward.
  */
-const puzzle006Board = buildPuzzleBoard(
+const puzzle006Board = boardFromParts(
   { x: 0, y: 8, direction: 'S' },
   { x: 5, y: 9 },
   [
@@ -145,7 +154,7 @@ const puzzle006Board = buildPuzzleBoard(
  * 007 — both angled beams hit the crystal. N1 has to be opened to pass-through.
  * S2 is already aimed correctly.
  */
-const puzzle007Board = buildPuzzleBoard(
+const puzzle007Board = boardFromParts(
   { x: 0, y: 5, direction: 'N' },
   { x: 9, y: 4 },
   [
@@ -248,14 +257,6 @@ export const PUZZLES: PuzzleDefinition[] = [
     difficulty: 'hard',
     board: puzzle007Board,
   }),
-  ...LEVEL_PACK.map((level, index) =>
-    assertPublishable({
-      id: `puzzle-${String(index + 8).padStart(3, '0')}`,
-      title: level.title,
-      difficulty: level.difficulty,
-      board: buildPuzzleBoard(level.source, level.crystal, level.tiles),
-    })
-  ),
 ];
 
 export function getPuzzleById(id: string): PuzzleDefinition | undefined {

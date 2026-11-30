@@ -11,6 +11,7 @@ import type {
   GameErrorResponse,
 } from '../shared/gameApi';
 import type { LeaderboardResponse } from '../shared/leaderboard';
+import { HowToPlay } from './components/HowToPlay';
 
 type SplashMeta = {
   title: string;
@@ -63,6 +64,7 @@ function formatElapsed(elapsedMs: number): string {
 export const Splash = () => {
   const [meta, setMeta] = useState<SplashMeta | null>(null);
   const [leaderboardOpen, setLeaderboardOpen] = useState(false);
+  const [howToOpen, setHowToOpen] = useState(false);
   const [leaderboard, setLeaderboard] = useState<LeaderboardResponse | null>(
     null
   );
@@ -87,6 +89,7 @@ export const Splash = () => {
 
   const openLeaderboard = () => {
     setLeaderboardOpen(true);
+    setHowToOpen(false);
     setLeaderboardLoading(true);
     setLeaderboardError(null);
     void fetch('/api/game/leaderboard')
@@ -114,19 +117,20 @@ export const Splash = () => {
   };
 
   useEffect(() => {
-    if (!leaderboardOpen) {
+    if (!leaderboardOpen && !howToOpen) {
       return;
     }
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         setLeaderboardOpen(false);
+        setHowToOpen(false);
       }
     };
     window.addEventListener('keydown', onKey);
     return () => {
       window.removeEventListener('keydown', onKey);
     };
-  }, [leaderboardOpen]);
+  }, [leaderboardOpen, howToOpen]);
 
   return (
     <div className="oma-splash">
@@ -172,6 +176,16 @@ export const Splash = () => {
             onClick={(event) => requestExpandedMode(event.nativeEvent, 'game')}
           >
             Play now
+          </button>
+          <button
+            type="button"
+            className="oma-btn oma-btn--ghost"
+            onClick={() => {
+              setLeaderboardOpen(false);
+              setHowToOpen(true);
+            }}
+          >
+            How to play
           </button>
           <button
             type="button"
@@ -228,6 +242,15 @@ export const Splash = () => {
             </section>
           </div>
         ) : null}
+      {howToOpen ? (
+        <HowToPlay
+          onClose={() => setHowToOpen(false)}
+          onStart={(event) => {
+            setHowToOpen(false);
+            requestExpandedMode(event.nativeEvent, 'game');
+          }}
+        />
+      ) : null}
     </div>
   );
 };

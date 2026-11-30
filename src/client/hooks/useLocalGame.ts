@@ -6,8 +6,6 @@ import type {
   GameCurrentResponse,
   GameErrorResponse,
   MoveSuccessResponse,
-  PuzzleCatalogItem,
-  PuzzleCatalogResponse,
 } from '../../shared/gameApi';
 import { describeParResult } from '../../shared/scoring';
 import type { Board, MoveAction, PuzzleStatus, Tile } from '../../shared/types';
@@ -63,46 +61,6 @@ async function fetchCurrentGame(): Promise<GameCurrentResponse> {
   return data as GameCurrentResponse;
 }
 
-async function fetchCatalog(): Promise<PuzzleCatalogResponse> {
-  const response = await fetch('/api/game/catalog');
-  const data = (await response.json()) as
-    | PuzzleCatalogResponse
-    | GameErrorResponse;
-
-  if (!response.ok || ('status' in data && data.status === 'error')) {
-    const message =
-      'status' in data && data.status === 'error'
-        ? data.message
-        : `HTTP ${response.status}`;
-    throw new Error(message);
-  }
-
-  return data as PuzzleCatalogResponse;
-}
-
-async function postSelectPuzzle(
-  definitionId: string
-): Promise<GameCurrentResponse> {
-  const response = await fetch('/api/game/select', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ definitionId }),
-  });
-  const data = (await response.json()) as
-    | GameCurrentResponse
-    | GameErrorResponse;
-
-  if (!response.ok || ('status' in data && data.status === 'error')) {
-    const message =
-      'status' in data && data.status === 'error'
-        ? data.message
-        : `HTTP ${response.status}`;
-    throw new Error(message);
-  }
-
-  return data as GameCurrentResponse;
-}
-
 export function useLocalGame() {
   const [loadState, setLoadState] = useState<LoadState>('loading');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -126,11 +84,6 @@ export function useLocalGame() {
   >();
   const [totalSolves, setTotalSolves] = useState(0);
   const [isNewPersonalBest, setIsNewPersonalBest] = useState(false);
-  const [catalog, setCatalog] = useState<PuzzleCatalogItem[]>([]);
-  const [catalogDefinitionId, setCatalogDefinitionId] = useState<string | null>(
-    null
-  );
-  const [selectingPuzzle, setSelectingPuzzle] = useState(false);
 
   const beam = useMemo(() => (board ? traceBeam(board) : null), [board]);
 
@@ -184,7 +137,6 @@ export function useLocalGame() {
           return;
         }
         applySnapshot(game);
-        setCatalogDefinitionId(game.definitionId);
         setLastAction(null);
       })
       .catch((error: unknown) => {
@@ -203,59 +155,11 @@ export function useLocalGame() {
     };
   }, [reloadToken, applySnapshot]);
 
-  useEffect(() => {
-    let cancelled = false;
-
-    void fetchCatalog()
-      .then((result) => {
-        if (cancelled) {
-          return;
-        }
-        setCatalog(result.puzzles);
-        if (result.currentDefinitionId) {
-          setCatalogDefinitionId(result.currentDefinitionId);
-        }
-      })
-      .catch((error: unknown) => {
-        console.error('Failed to load puzzle catalog', error);
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [reloadToken]);
-
   const refreshFromServer = useCallback(() => {
     setLoadState('loading');
     setErrorMessage(null);
     setReloadToken((token) => token + 1);
   }, []);
-
-  const selectPuzzle = useCallback(
-    async (definitionId: string) => {
-      if (selectingPuzzle || definitionId === catalogDefinitionId) {
-        return;
-      }
-
-      setSelectingPuzzle(true);
-      setLastAction(`Loading ${definitionId}…`);
-
-      try {
-        const game = await postSelectPuzzle(definitionId);
-        applySnapshot(game);
-        setCatalogDefinitionId(game.definitionId);
-        setLastAction(`Playtest · ${game.title}`);
-      } catch (error) {
-        console.error('Select puzzle failed', error);
-        setLastAction(
-          error instanceof Error ? error.message : 'Failed to select puzzle'
-        );
-      } finally {
-        setSelectingPuzzle(false);
-      }
-    },
-    [selectingPuzzle, catalogDefinitionId, applySnapshot]
-  );
 
   const onStatsUpdate = useCallback((event: StatsUpdatedEvent) => {
     setSolveCount(event.solveCount);
@@ -448,11 +352,7 @@ export function useLocalGame() {
     crystalHits: beam?.crystalHits ?? 0,
     crystalRequired: beam?.crystalRequired ?? 1,
     parResult,
-    catalog,
-    catalogDefinitionId,
-    selectingPuzzle,
     applyTileAction,
-    selectPuzzle,
     refreshFromServer,
   } as const;
 }

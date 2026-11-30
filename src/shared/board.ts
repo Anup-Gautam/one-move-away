@@ -339,3 +339,24 @@ export function validateBoard(board: Board): BoardValidationResult {
 
   return { ok: true };
 }
+
+/** Stable identity for a layout, used to avoid posting the same board twice. */
+export function layoutSignature(board: Board): string {
+  return board.tiles
+    .filter((tile) => tile.type !== 'empty')
+    .map((tile) =>
+      [
+        tile.id,
+        tile.type,
+        tile.x,
+        tile.y,
+        tile.mirror ?? '',
+        tile.direction ?? '',
+        tile.targetId ?? '',
+        tile.groupId ?? '',
+        tile.part ?? '',
+      ].join(':')
+    )
+    .sort()
+    .join('|');
+}

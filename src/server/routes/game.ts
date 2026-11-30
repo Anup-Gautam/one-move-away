@@ -9,6 +9,7 @@ import { PUZZLES } from '../../shared/puzzles';
 import { gameRepository } from '../repositories/GameRepository';
 import { MoveError, submitMove } from '../services/MoveService';
 import {
+  DailyNotReadyError,
   ensurePlayerRun,
   getTodayLeaderboard,
   listPuzzleCatalog,
@@ -20,6 +21,30 @@ import { context } from '@devvit/web/server';
 
 export const gameRoutes = new Hono();
 
+function loadFailure(error: unknown, fallback: string): {
+  body: GameErrorResponse;
+  status: 503 | 500;
+} {
+  if (error instanceof DailyNotReadyError) {
+    return {
+      status: 503,
+      body: {
+        status: 'error',
+        code: 'NOT_READY',
+        message: error.message,
+      },
+    };
+  }
+  return {
+    status: 500,
+    body: {
+      status: 'error',
+      code: 'GAME_LOAD_FAILED',
+      message: error instanceof Error ? error.message : fallback,
+    },
+  };
+}
+
 gameRoutes.get('/current', async (c) => {
   try {
     const daily = await resolveGameForRequest();
@@ -30,15 +55,8 @@ gameRoutes.get('/current', async (c) => {
     return c.json(snapshot);
   } catch (error) {
     console.error('GET /api/game/current failed', error);
-    return c.json<GameErrorResponse>(
-      {
-        status: 'error',
-        code: 'GAME_LOAD_FAILED',
-        message:
-          error instanceof Error ? error.message : 'Failed to load current game',
-      },
-      500
-    );
+    const failure = loadFailure(error, 'Failed to load current game');
+    return c.json<GameErrorResponse>(failure.body, failure.status);
   }
 });
 
@@ -48,15 +66,8 @@ gameRoutes.get('/leaderboard', async (c) => {
     return c.json<LeaderboardResponse>(board);
   } catch (error) {
     console.error('GET /api/game/leaderboard failed', error);
-    return c.json<GameErrorResponse>(
-      {
-        status: 'error',
-        code: 'GAME_LOAD_FAILED',
-        message:
-          error instanceof Error ? error.message : 'Failed to load leaderboard',
-      },
-      500
-    );
+    const failure = loadFailure(error, 'Failed to load leaderboard');
+    return c.json<GameErrorResponse>(failure.body, failure.status);
   }
 });
 
