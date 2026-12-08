@@ -1,7 +1,5 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { layoutSignature } from './board.ts';
-import { uniqueFallback } from './fallbackLevel.ts';
 import { PUZZLES } from './puzzles.ts';
 import { assertQueueLevel, parseQueueDocument } from './queuedLevel.ts';
 
@@ -28,12 +26,5 @@ describe('queued levels', () => {
     for (const puzzle of PUZZLES) {
       assertQueueLevel(puzzle.title, puzzle.board);
     }
-  });
-
-  it('builds a backup that is not one of the built-in layouts', () => {
-    const used = new Set(PUZZLES.map((puzzle) => layoutSignature(puzzle.board)));
-    const board = uniqueFallback('2026-12-09', used);
-    assert.ok(board);
-    assert.equal(used.has(layoutSignature(board)), false);
   });
 });

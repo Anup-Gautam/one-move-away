@@ -19,7 +19,7 @@ const TILE_TYPES = new Set<TileType>([
 
 const MERGER_PARTS = new Set<MergerPart>(['a', 'core', 'b']);
 
-export const MAX_QUEUE_BATCH = 14;
+export const MAX_QUEUE_BATCH = 30;
 const MAX_LEVEL_CHARS = 1800;
 
 export type QueueLevelInput = {

@@ -46,11 +46,17 @@
         "location": "subreddit",
         "forUserType": "moderator",
         "endpoint": "/internal/menu/queue-levels"
+      },
+      {
+        "label": "Queue 30-day lens pack",
+        "description": "Load the local concave/convex/brick month pack",
+        "location": "subreddit",
+        "forUserType": "moderator",
+        "endpoint": "/internal/menu/queue-month-pack"
       }
     ]
   },
   "forms": {
-    "exampleForm": "/internal/form/example-submit",
     "queueLevels": "/internal/form/queue-levels"
   },
   "scheduler": {

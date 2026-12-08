@@ -10,6 +10,7 @@ import type {
   StoredRun,
   StoredUserStats,
 } from '../../shared/gameApi';
+import { nextStreakState } from '../../shared/streak';
 
 const CURRENT_KEY = 'game:current';
 const PREVIOUS_KEY = 'game:previous';
@@ -164,7 +165,20 @@ export class GameRepository {
     if (!raw) {
       return null;
     }
-    return JSON.parse(raw) as StoredUserStats;
+    const parsed = JSON.parse(raw) as Partial<StoredUserStats> & {
+      userId: string;
+      totalSolves: number;
+      bestMoves: number;
+      updatedAt: string;
+    };
+    return {
+      ...parsed,
+      currentStreak: parsed.currentStreak ?? 0,
+      longestStreak: parsed.longestStreak ?? 0,
+      ...(parsed.lastSolvedDayKey
+        ? { lastSolvedDayKey: parsed.lastSolvedDayKey }
+        : {}),
+    };
   }
 
   async saveUserStats(stats: StoredUserStats): Promise<void> {
@@ -182,6 +196,7 @@ export class GameRepository {
   }): Promise<{ stats: StoredUserStats; isNewPersonalBest: boolean }> {
     const existing = await this.getUserStats(options.userId);
     const now = new Date().toISOString();
+    const streak = nextStreakState(existing, options.dayKey);
 
     if (!existing) {
       const stats: StoredUserStats = {
@@ -190,6 +205,9 @@ export class GameRepository {
         bestMoves: options.movesUsed,
         bestDayKey: options.dayKey,
         bestTitle: options.title,
+        currentStreak: streak.currentStreak,
+        longestStreak: streak.longestStreak,
+        lastSolvedDayKey: streak.lastSolvedDayKey,
         updatedAt: now,
       };
       await this.saveUserStats(stats);
@@ -197,9 +215,13 @@ export class GameRepository {
     }
 
     const isNewPersonalBest = options.movesUsed < existing.bestMoves;
+    const sameDay = existing.lastSolvedDayKey === options.dayKey;
     const stats: StoredUserStats = {
       ...existing,
-      totalSolves: existing.totalSolves + 1,
+      totalSolves: sameDay ? existing.totalSolves : existing.totalSolves + 1,
+      currentStreak: streak.currentStreak,
+      longestStreak: streak.longestStreak,
+      lastSolvedDayKey: streak.lastSolvedDayKey,
       updatedAt: now,
       ...(isNewPersonalBest
         ? {
@@ -305,6 +327,11 @@ export class GameRepository {
     if (existing === 'pending') {
       await redis.hDel('game:posted-days', [dayKey]);
     }
+  }
+
+  /** Drop a day marker that points at a missing puzzle. */
+  async clearPostedDay(dayKey: string): Promise<void> {
+    await redis.hDel('game:posted-days', [dayKey]);
   }
 
   async markDayPosted(dayKey: string, postId: string): Promise<void> {

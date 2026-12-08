@@ -139,6 +139,10 @@ export type GameSnapshot = {
   personalBestTitle?: string;
   /** Lifetime crystal lights for this account. */
   totalSolves: number;
+  /** Consecutive UTC days lit that are still live (0 if broken). */
+  currentStreak: number;
+  /** Highest streak this account has reached. */
+  longestStreak: number;
 };
 
 export type BoardValidationIssue = {

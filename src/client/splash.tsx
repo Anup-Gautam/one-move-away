@@ -11,7 +11,10 @@ import type {
   GameErrorResponse,
 } from '../shared/gameApi';
 import type { LeaderboardResponse } from '../shared/leaderboard';
+import { installGlobalUiSfx } from './audio/sfx';
 import { HowToPlay } from './components/HowToPlay';
+
+installGlobalUiSfx();
 
 type SplashMeta = {
   title: string;
@@ -23,6 +26,8 @@ type SplashMeta = {
   personalBestMoves: number | null;
   totalSolves: number;
   movesUsed: number;
+  currentStreak: number;
+  longestStreak: number;
 };
 
 async function fetchSplashMeta(): Promise<SplashMeta | null> {
@@ -45,6 +50,8 @@ async function fetchSplashMeta(): Promise<SplashMeta | null> {
       personalBestMoves: game.personalBestMoves,
       totalSolves: game.totalSolves,
       movesUsed: game.movesUsed,
+      currentStreak: game.currentStreak ?? 0,
+      longestStreak: game.longestStreak ?? 0,
     };
   } catch {
     return null;
@@ -166,9 +173,21 @@ export const Splash = () => {
         ) : null}
         <p className="oma-splash-copy">
           {meta?.solved
-            ? `Lit in ${meta.movesUsed}`
+            ? `Lit in ${meta.movesUsed}${
+                meta.currentStreak > 0
+                  ? ` · ${meta.currentStreak}-day streak`
+                  : ''
+              }`
             : 'Your own daily board. Turn the torch and the mirrors, open the switch, and light the crystal.'}
         </p>
+        {meta && meta.currentStreak > 0 && !meta.solved ? (
+          <p className="oma-splash-streak">
+            {meta.currentStreak}-day streak
+            {meta.longestStreak > meta.currentStreak
+              ? ` · best ${meta.longestStreak}`
+              : ''}
+          </p>
+        ) : null}
         <div className="oma-splash-actions">
           <button
             type="button"

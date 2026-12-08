@@ -2,11 +2,14 @@ import './index.css';
 
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
+import { installGlobalUiSfx } from './audio/sfx';
 import { GameBoard } from './components/GameBoard';
 import { ResultBanner } from './components/ResultBanner';
 import { StatusBar } from './components/StatusBar';
 import { TomorrowTease } from './components/TomorrowTease';
 import { useLocalGame } from './hooks/useLocalGame';
+
+installGlobalUiSfx();
 
 export const App = () => {
   const game = useLocalGame();
@@ -61,6 +64,7 @@ export const App = () => {
           dayKey={game.puzzle.dayKey}
           optimalMoves={game.puzzle.minSolutionMoves}
           movesUsed={game.movesUsed}
+          currentStreak={game.currentStreak}
         />
 
         <div className={`oma-board-wrap${game.isLocked ? ' is-locked' : ''}`}>
@@ -84,6 +88,7 @@ export const App = () => {
           <p className="oma-hint" aria-live="polite">
             Crystal lit · {game.movesUsed} moves
             {game.isNewPersonalBest ? ' · new best' : ''}
+            {game.currentStreak > 0 ? ` · ${game.currentStreak}-day streak` : ''}
           </p>
         ) : game.lastAction ? (
           <p className="oma-hint" aria-live="polite">

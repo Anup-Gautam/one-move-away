@@ -55,24 +55,6 @@ export type GameCurrentResponse = GameSnapshot & {
   recentActivity: ActivityItem[];
 };
 
-/** Catalog entry for the playtest level picker. */
-export type PuzzleCatalogItem = {
-  id: string;
-  title: string;
-  difficulty: 'easy' | 'medium' | 'hard';
-  minSolutionMoves: number;
-  optimalRoutes: number;
-};
-
-export type PuzzleCatalogResponse = {
-  puzzles: PuzzleCatalogItem[];
-  currentDefinitionId: string | null;
-};
-
-export type SelectPuzzleRequestBody = {
-  definitionId: string;
-};
-
 export type MoveRequestBody = {
   requestId: string;
   expectedVersion: number;
@@ -98,6 +80,9 @@ export type MoveSuccessResponse = {
   personalBestTitle?: string;
   totalSolves?: number;
   isNewPersonalBest?: boolean;
+  /** Live daily streak after this move (0 if none). */
+  currentStreak?: number;
+  longestStreak?: number;
 };
 
 /** Lifetime solo stats for one Reddit account. */
@@ -107,6 +92,12 @@ export type StoredUserStats = {
   bestMoves: number;
   bestDayKey?: string;
   bestTitle?: string;
+  /** Consecutive UTC days lit, ending on lastSolvedDayKey. */
+  currentStreak: number;
+  /** Highest currentStreak this account has reached. */
+  longestStreak: number;
+  /** UTC dayKey of the most recent solve. */
+  lastSolvedDayKey?: string;
   updatedAt: string;
 };
 

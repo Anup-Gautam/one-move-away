@@ -4,6 +4,8 @@ A daily light puzzle. Everyone gets the same board for the day. Your turns stay 
 
 A torch fires a beam. Turn the torch and the mirrors until that beam lights the crystal. Any path that reaches it wins. Par is the short way. Moves are not capped. On the leaderboard, fewer moves rank higher, and a faster time breaks a tie.
 
+Light the crystal each UTC day and your streak grows. Miss a day and it starts over.
+
 The board resets at midnight UTC. Yesterday’s puzzle closes. A new one takes its place.
 
 ## Pieces

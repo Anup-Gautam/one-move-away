@@ -3,7 +3,13 @@ import type { UiResponse } from '@devvit/web/shared';
 import { context } from '@devvit/web/server';
 import { createPost } from '../core/post';
 import { dayKeyFromDate } from '../../shared/dayCycle';
-import { assertModerator, postedLevelPostId, publishDueLevel } from '../services/levelQueue';
+import {
+  assertModerator,
+  enqueueMonthPack,
+  ensureMonthPackQueued,
+  postedLevelPostId,
+  publishDueLevel,
+} from '../services/levelQueue';
 
 const queueForm: UiResponse['showForm'] = {
   name: 'queueLevels',
@@ -55,10 +61,19 @@ menu.post('/post-create', async (c) => {
 menu.post('/seed-game', async (c) => {
   try {
     await assertModerator();
+    const seeded = await ensureMonthPackQueued();
     const published = await publishDueLevel();
     const alreadyPosted = published
       ? false
       : Boolean(await postedLevelPostId(dayKeyFromDate()));
+    if (seeded && !published) {
+      return c.json<UiResponse>(
+        {
+          showToast: `Queued ${seeded.count} upcoming puzzles from ${seeded.firstAt}`,
+        },
+        200
+      );
+    }
     return c.json<UiResponse>(
       {
         showToast: published
@@ -89,6 +104,26 @@ menu.post('/queue-levels', async (c) => {
     return c.json<UiResponse>(
       {
         showToast: toast(error, 'Moderators only'),
+      },
+      400
+    );
+  }
+});
+
+menu.post('/queue-month-pack', async (c) => {
+  try {
+    const queued = await enqueueMonthPack();
+    return c.json<UiResponse>(
+      {
+        showToast: `Queued ${queued.count} puzzles from ${queued.firstAt}`,
+      },
+      200
+    );
+  } catch (error) {
+    console.error(`Error queueing month pack: ${error}`);
+    return c.json<UiResponse>(
+      {
+        showToast: toast(error, 'Could not queue the month pack'),
       },
       400
     );

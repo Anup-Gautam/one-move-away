@@ -1,7 +1,8 @@
-import { context, reddit } from '@devvit/web/server';
+import { context, reddit, redis } from '@devvit/web/server';
 import type { PostData } from '@devvit/shared-types/PostData.js';
 import { layoutSignature, validateBoard } from '../../shared/board';
-import { dayKeyFromDate } from '../../shared/dayCycle';
+import { dayKeyFromDate, nextDayKey } from '../../shared/dayCycle';
+import { LEVEL_PACK } from '../../shared/levelPack';
 import { boardFromParts, PUZZLES } from '../../shared/puzzles';
 import {
   assertQueueLevel,
@@ -15,6 +16,7 @@ import type { Board } from '../../shared/types';
 import { gameRepository } from '../repositories/GameRepository';
 
 class LevelRejected extends Error {}
+const MAX_POSTDATA_CHARS = 1900;
 
 function levelFromBoard(title: string, board: Board, postAt: string): QueueLevelInput {
   const source = board.tiles.find((tile) => tile.type === 'source');
@@ -55,6 +57,10 @@ function postPayload(level: QueueLevelInput, dayKey: string): PostData {
   };
 }
 
+function postDataSize(payload: PostData): number {
+  return JSON.stringify(payload).length;
+}
+
 async function queuedSnapshot(): Promise<{
   signatures: Set<string>;
   days: Set<string>;
@@ -91,11 +97,9 @@ export async function assertModerator(): Promise<void> {
   }
 }
 
-export async function enqueueLevels(
-  raw: string
+async function enqueueParsedLevels(
+  levels: QueueLevelInput[]
 ): Promise<{ count: number; firstAt: string }> {
-  await assertModerator();
-  const levels = parseQueueDocument(raw);
   const used = await gameRepository.usedLayoutSignatures();
   const bundled = new Set(
     PUZZLES.map((puzzle) => layoutSignature(puzzle.board))
@@ -142,10 +146,86 @@ export async function enqueueLevels(
   };
 }
 
+export async function enqueueLevels(
+  raw: string
+): Promise<{ count: number; firstAt: string }> {
+  await assertModerator();
+  return enqueueParsedLevels(parseQueueDocument(raw));
+}
+
+async function nextOpenDays(count: number): Promise<string[]> {
+  const queued = await queuedSnapshot();
+  const days: string[] = [];
+  let day = nextDayKey(dayKeyFromDate());
+  for (let guard = 0; days.length < count && guard < 400; guard += 1) {
+    if (!queued.days.has(day) && !(await gameRepository.postedPostId(day))) {
+      days.push(day);
+    }
+    day = nextDayKey(day);
+  }
+  if (days.length < count) {
+    throw new Error('Not enough open days left to queue the month pack');
+  }
+  return days;
+}
+
+async function monthPackPayload(): Promise<QueueLevelInput[]> {
+  const days = await nextOpenDays(LEVEL_PACK.length);
+  return LEVEL_PACK.map((level, index) => ({
+    postAt: `${days[index]}T00:05:00.000Z`,
+    title: level.title,
+    source: level.source,
+    crystal: level.crystal,
+    tiles: level.tiles,
+  }));
+}
+
+/** Queue the local 30-day lens pack onto the next open UTC days. */
+export async function enqueueMonthPack(): Promise<{
+  count: number;
+  firstAt: string;
+}> {
+  await assertModerator();
+  return enqueueParsedLevels(await monthPackPayload());
+}
+
+/**
+ * One-shot: if Redis has no upcoming boards, load the local lens pack.
+ * Safe for the scheduler (no moderator session).
+ */
+export async function ensureMonthPackQueued(): Promise<{
+  count: number;
+  firstAt: string;
+} | null> {
+  const existing = await gameRepository.queuedLevels();
+  if (existing.length > 0) {
+    return null;
+  }
+  if (await redis.get('game:month-pack-seeded')) {
+    return null;
+  }
+
+  const queued = await enqueueParsedLevels(await monthPackPayload());
+  await redis.set('game:month-pack-seeded', queued.firstAt);
+  return queued;
+}
+
+async function archiveStaleCurrent(today: string): Promise<void> {
+  const currentId = await gameRepository.getCurrentPuzzleId();
+  if (!currentId) {
+    return;
+  }
+  const current = await gameRepository.getDaily(currentId);
+  if (current && current.dayKey !== today && !current.archivedAt) {
+    await gameRepository.archiveDaily(current);
+  }
+}
+
 async function publishLevel(
   dayKey: string,
-  level: QueueLevelInput
-): Promise<{ postId: string; title: string }> {
+  level: QueueLevelInput,
+  options?: { allowReuse?: boolean; existingPostId?: string }
+): Promise<{ postId: string; title: string; daily: StoredDailyPuzzle }> {
   const board = boardForLevel(level);
   const validation = validateBoard(board);
   if (!validation.ok) {
@@ -155,20 +235,34 @@ async function publishLevel(
   }
 
   const signature = layoutSignature(board);
-  if (await gameRepository.layoutWasUsed(signature)) {
+  if (!options?.allowReuse && (await gameRepository.layoutWasUsed(signature))) {
     throw new LevelRejected(`${level.title} was already posted`);
   }
 
   const payload = postPayload(level, dayKey);
-  if (JSON.stringify(payload).length > 1900) {
+  if (postDataSize(payload) > MAX_POSTDATA_CHARS) {
     throw new LevelRejected(`${level.title} is too large to store on a post`);
   }
 
-  const post = await reddit.submitCustomPost({
-    title: `Brasslight — ${level.title}`,
-    postData: payload,
-  });
-  const puzzleId = `post-${post.id}`;
+  let postId = options?.existingPostId;
+  if (postId) {
+    try {
+      await reddit.setPostData(postId as `t3_${string}`, payload);
+    } catch (error) {
+      console.error(
+        'Could not write postData; continuing with Redis daily',
+        error
+      );
+    }
+  } else {
+    const post = await reddit.submitCustomPost({
+      title: `Brasslight — ${level.title}`,
+      postData: payload,
+    });
+    postId = post.id;
+  }
+
+  const puzzleId = `post-${postId}`;
   const daily: StoredDailyPuzzle = {
     puzzleId,
     definitionId: `daily-${dayKey}`,
@@ -177,23 +271,26 @@ async function publishLevel(
     startBoard: board,
     createdAt: new Date().toISOString(),
     solveCount: 0,
-    postId: post.id,
+    postId,
   };
 
-  await gameRepository.markDayPosted(dayKey, post.id);
+  await archiveStaleCurrent(dayKey);
+  await gameRepository.markDayPosted(dayKey, postId);
   await gameRepository.markLayoutUsed(signature, puzzleId);
   await gameRepository.saveDaily(daily);
-  await gameRepository.linkPost(post.id, puzzleId);
+  await gameRepository.linkPost(postId, puzzleId);
   await gameRepository.setCurrentPuzzleId(puzzleId);
 
-  return { postId: post.id, title: level.title };
+  return { postId, title: level.title, daily };
 }
 
-async function nextBundledLevel(dayKey: string): Promise<QueueLevelInput | null> {
-  const used = await gameRepository.usedLayoutSignatures();
+async function nextBundledLevel(
+  dayKey: string
+): Promise<{ level: QueueLevelInput; reused: boolean } | null> {
   if (PUZZLES.length === 0) {
     return null;
   }
+  const used = await gameRepository.usedLayoutSignatures();
   const start =
     Math.abs([...dayKey].reduce((sum, char) => sum + char.charCodeAt(0), 0)) %
     PUZZLES.length;
@@ -203,10 +300,20 @@ async function nextBundledLevel(dayKey: string): Promise<QueueLevelInput | null>
     if (!puzzle || used.has(layoutSignature(puzzle.board))) {
       continue;
     }
-    return levelFromBoard(puzzle.title, puzzle.board, dayKey);
+    return {
+      level: levelFromBoard(puzzle.title, puzzle.board, dayKey),
+      reused: false,
+    };
   }
 
-  return null;
+  const fallback = PUZZLES[start] ?? PUZZLES[0];
+  if (!fallback) {
+    return null;
+  }
+  return {
+    level: levelFromBoard(fallback.title, fallback.board, dayKey),
+    reused: true,
+  };
 }
 
 /**
@@ -226,7 +333,7 @@ export async function publishDueLevel(): Promise<{
     return null;
   }
 
-  let posted = false;
+  let postedToday = false;
   try {
     if (await gameRepository.postedPostId(today)) {
       return null;
@@ -241,7 +348,7 @@ export async function publishDueLevel(): Promise<{
         const level = parseQueueLevel(JSON.parse(row.member) as unknown);
         const published = await publishLevel(today, level);
         await gameRepository.removeQueued(row.member);
-        posted = true;
+        postedToday = true;
         return published;
       } catch (error) {
         if (error instanceof LevelRejected) {
@@ -255,14 +362,78 @@ export async function publishDueLevel(): Promise<{
 
     const bundled = await nextBundledLevel(today);
     if (!bundled) {
-      console.log('No queued puzzle is due, and the built-in boards are used.');
+      console.log('No puzzle available to post today.');
       return null;
     }
-    const published = await publishLevel(today, bundled);
-    posted = true;
+    const published = await publishLevel(today, bundled.level, {
+      allowReuse: bundled.reused,
+    });
+    postedToday = true;
     return published;
   } finally {
-    if (!posted) {
+    if (!postedToday) {
+      await gameRepository.clearDayClaim(today);
+    }
+    await gameRepository.releasePublishLock(today);
+  }
+}
+
+/**
+ * Attach today's board to an existing post (playtest / reopen) without
+ * submitting a new Reddit post. Still one puzzle per UTC day.
+ */
+export async function ensureTodayOnPost(
+  postId: string
+): Promise<StoredDailyPuzzle | null> {
+  const today = dayKeyFromDate();
+  if (await gameRepository.postedPostId(today)) {
+    return null;
+  }
+  if (!(await gameRepository.holdPublishLock(today))) {
+    return null;
+  }
+
+  let postedToday = false;
+  try {
+    if (await gameRepository.postedPostId(today)) {
+      return null;
+    }
+    if (!(await gameRepository.claimDay(today))) {
+      return null;
+    }
+
+    const due = await gameRepository.dueLevels(Date.now());
+    for (const row of due) {
+      try {
+        const level = parseQueueLevel(JSON.parse(row.member) as unknown);
+        const published = await publishLevel(today, level, {
+          existingPostId: postId,
+        });
+        await gameRepository.removeQueued(row.member);
+        postedToday = true;
+        return published.daily;
+      } catch (error) {
+        if (error instanceof LevelRejected) {
+          console.error(`Dropping queued level: ${error.message}`);
+          await gameRepository.removeQueued(row.member);
+          continue;
+        }
+        throw error;
+      }
+    }
+
+    const bundled = await nextBundledLevel(today);
+    if (!bundled) {
+      return null;
+    }
+    const published = await publishLevel(today, bundled.level, {
+      allowReuse: bundled.reused,
+      existingPostId: postId,
+    });
+    postedToday = true;
+    return published.daily;
+  } finally {
+    if (!postedToday) {
       await gameRepository.clearDayClaim(today);
     }
     await gameRepository.releasePublishLock(today);

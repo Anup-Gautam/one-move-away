@@ -1,15 +1,18 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  playBrickClank,
+  playCrystalClink,
+  playLaserZoop,
+  playMirrorSwoop,
+} from '../audio/sfx';
 import { traceBeam } from '../../shared/beamEngine';
 import { MIN_SOLUTION_MOVES } from '../../shared/constants';
-import type { ActivityItem, StatsUpdatedEvent } from '../../shared/events';
 import type {
   GameCurrentResponse,
   GameErrorResponse,
   MoveSuccessResponse,
 } from '../../shared/gameApi';
-import { describeParResult } from '../../shared/scoring';
 import type { Board, MoveAction, PuzzleStatus, Tile } from '../../shared/types';
-import { useGameRealtime } from './useGameRealtime';
 
 function actionForTile(tile: Tile): MoveAction | null {
   if (tile.type === 'mirror') {
@@ -46,16 +49,31 @@ function newRequestId(): string {
 
 type LoadState = 'loading' | 'ready' | 'error';
 
+function isGameError(data: unknown): data is GameErrorResponse {
+  return Boolean(
+    data &&
+      typeof data === 'object' &&
+      'status' in data &&
+      (data as { status?: string }).status === 'error'
+  );
+}
+
+function errorMessageFromResponse(
+  response: Response,
+  data: GameCurrentResponse | MoveSuccessResponse | GameErrorResponse
+): string {
+  if (isGameError(data) && data.status === 'error') {
+    return data.message;
+  }
+  return `HTTP ${response.status}`;
+}
+
 async function fetchCurrentGame(): Promise<GameCurrentResponse> {
   const response = await fetch('/api/game/current');
   const data = (await response.json()) as GameCurrentResponse | GameErrorResponse;
 
-  if (!response.ok || ('status' in data && data.status === 'error')) {
-    const message =
-      'status' in data && data.status === 'error'
-        ? data.message
-        : `HTTP ${response.status}`;
-    throw new Error(message);
+  if (!response.ok || isGameError(data)) {
+    throw new Error(errorMessageFromResponse(response, data));
   }
 
   return data as GameCurrentResponse;
@@ -66,26 +84,19 @@ export function useLocalGame() {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [snapshot, setSnapshot] = useState<GameCurrentResponse | null>(null);
   const [board, setBoard] = useState<Board | null>(null);
-  const [movesRemaining, setMovesRemaining] = useState(0);
   const [movesUsed, setMovesUsed] = useState(0);
-  const [moveBudget, setMoveBudget] = useState(12);
-  const [solveCount, setSolveCount] = useState(0);
   const [status, setStatus] = useState<PuzzleStatus>('active');
   const [lastAction, setLastAction] = useState<string | null>(null);
   const [version, setVersion] = useState(0);
   const [reloadToken, setReloadToken] = useState(0);
   const [submitting, setSubmitting] = useState(false);
-  const [activity, setActivity] = useState<ActivityItem[]>([]);
-  const [personalBestMoves, setPersonalBestMoves] = useState<number | null>(
-    null
-  );
-  const [personalBestTitle, setPersonalBestTitle] = useState<
-    string | undefined
-  >();
-  const [totalSolves, setTotalSolves] = useState(0);
   const [isNewPersonalBest, setIsNewPersonalBest] = useState(false);
+  const [currentStreak, setCurrentStreak] = useState(0);
+  const [longestStreak, setLongestStreak] = useState(0);
 
   const beam = useMemo(() => (board ? traceBeam(board) : null), [board]);
+  const beamSfxReady = useRef(false);
+  const lastBeamKey = useRef<string | null>(null);
 
   const isToday = snapshot?.isToday ?? true;
   const canAct = isToday && status === 'active' && !submitting;
@@ -93,31 +104,88 @@ export function useLocalGame() {
   const isExpired = !isWon && (status === 'expired' || !isToday);
   const isLocked = isWon || isExpired;
   const optimalMoves = snapshot?.minSolutionMoves ?? MIN_SOLUTION_MOVES;
-  const parResult = isWon
-    ? describeParResult(movesUsed, optimalMoves)
-    : null;
 
   const applySnapshot = useCallback((game: GameCurrentResponse) => {
     setSnapshot(game);
     setBoard(cloneBoard(game.board));
-    setMovesRemaining(game.movesRemaining);
     setMovesUsed(game.movesUsed);
-    setMoveBudget(game.moveBudget);
-    setSolveCount(game.solveCount);
     setStatus(game.status);
     setVersion(game.version);
-    setActivity(game.recentActivity ?? []);
-    setPersonalBestMoves(game.personalBestMoves);
-    setPersonalBestTitle(game.personalBestTitle);
-    setTotalSolves(game.totalSolves);
     setIsNewPersonalBest(
       game.status === 'solved' &&
         game.personalBestMoves != null &&
         game.movesUsed === game.personalBestMoves
     );
+    setCurrentStreak(game.currentStreak ?? 0);
+    setLongestStreak(game.longestStreak ?? 0);
     setErrorMessage(null);
     setLoadState('ready');
   }, []);
+
+  const applyMoveResult = useCallback(
+    (tile: Tile, result: MoveSuccessResponse) => {
+      setBoard(cloneBoard(result.board));
+      setMovesUsed(result.movesUsed);
+      setStatus(result.status);
+      setVersion(result.version);
+      if (result.isNewPersonalBest !== undefined) {
+        setIsNewPersonalBest(result.isNewPersonalBest);
+      }
+      if (result.currentStreak !== undefined) {
+        setCurrentStreak(result.currentStreak);
+      }
+      if (result.longestStreak !== undefined) {
+        setLongestStreak(result.longestStreak);
+      }
+      setSnapshot((prev) =>
+        prev
+          ? {
+              ...prev,
+              board: result.board,
+              version: result.version,
+              movesRemaining: result.movesRemaining,
+              movesUsed: result.movesUsed,
+              moveBudget: result.moveBudget,
+              status: result.status,
+              totalMoves: result.totalMoves,
+              solveCount: result.solveCount,
+              recentActivity: [result.activity, ...prev.recentActivity].slice(
+                0,
+                5
+              ),
+              personalBestMoves:
+                result.personalBestMoves ?? prev.personalBestMoves,
+              totalSolves: result.totalSolves ?? prev.totalSolves,
+              currentStreak: result.currentStreak ?? prev.currentStreak,
+              longestStreak: result.longestStreak ?? prev.longestStreak,
+              ...(result.personalBestTitle
+                ? { personalBestTitle: result.personalBestTitle }
+                : {}),
+              ...(result.solvedAt ? { solvedAt: result.solvedAt } : {}),
+            }
+          : prev
+      );
+      const updated = result.board.tiles.find((entry) => entry.id === tile.id);
+      const turned =
+        updated?.type === 'source'
+          ? `Torch facing ${updated.direction ?? '?'}`
+          : updated?.type === 'mirror'
+            ? `${updated.id} · ${MIRROR_LABEL[updated.mirror ?? ''] ?? updated.mirror}`
+            : `Turned ${tile.id}`;
+        const streakNote =
+          result.status === 'solved' && (result.currentStreak ?? 0) > 0
+            ? ` · ${result.currentStreak}-day streak`
+            : '';
+        setLastAction(
+          result.status === 'solved'
+            ? result.isNewPersonalBest
+              ? `Crystal lit · new best · ${result.movesUsed} moves${streakNote}`
+              : `Crystal lit · ${result.movesUsed} moves${streakNote}`
+            : turned
+        );
+    },
+    []
+  );
 
   const silentRefresh = useCallback(async () => {
     try {
@@ -161,14 +229,54 @@ export function useLocalGame() {
     setReloadToken((token) => token + 1);
   }, []);
 
-  const onStatsUpdate = useCallback((event: StatsUpdatedEvent) => {
-    setSolveCount(event.solveCount);
-  }, []);
+  useEffect(() => {
+    beamSfxReady.current = false;
+    lastBeamKey.current = null;
+  }, [snapshot?.puzzleId]);
 
-  const { connected } = useGameRealtime({
-    puzzleId: snapshot?.puzzleId ?? null,
-    onStatsUpdate,
-  });
+  useEffect(() => {
+    if (!beam) {
+      return;
+    }
+
+    const key = [
+      beam.hitCrystal ? '1' : '0',
+      beam.crystalHits,
+      beam.paths
+        .map(
+          (path) =>
+            `${path.originId}:${path.terminatedBy}:${path.segments.length}`
+        )
+        .join('|'),
+    ].join('/');
+
+    if (!beamSfxReady.current) {
+      beamSfxReady.current = true;
+      lastBeamKey.current = key;
+      return;
+    }
+
+    if (lastBeamKey.current === key) {
+      return;
+    }
+    lastBeamKey.current = key;
+
+    const growing = beam.paths.filter((path) => path.segments.length > 0);
+    playLaserZoop(growing.length);
+
+    const wallHit = beam.paths.some((path) => path.terminatedBy === 'wall');
+    if (wallHit) {
+      const longest = Math.max(
+        ...beam.paths.map((path) => path.segments.length),
+        1
+      );
+      playBrickClank(0.08 + Math.min(longest, 8) * 0.02);
+    }
+
+    if (beam.hitCrystal) {
+      playCrystalClink(0.18);
+    }
+  }, [beam]);
 
   const applyTileAction = useCallback(
     async (tileId: string) => {
@@ -185,6 +293,10 @@ export function useLocalGame() {
       const action = actionForTile(tile);
       if (!action) {
         return;
+      }
+
+      if (action.type === 'ROTATE_MIRROR' || action.type === 'ROTATE_SOURCE') {
+        playMirrorSwoop();
       }
 
       setSubmitting(true);
@@ -205,13 +317,9 @@ export function useLocalGame() {
           | MoveSuccessResponse
           | GameErrorResponse;
 
-        if (!response.ok || ('status' in data && data.status === 'error')) {
-          const code =
-            'status' in data && data.status === 'error' ? data.code : undefined;
-          const message =
-            'status' in data && data.status === 'error'
-              ? data.message
-              : `HTTP ${response.status}`;
+        if (!response.ok || isGameError(data)) {
+          const code = isGameError(data) ? data.code : undefined;
+          const message = errorMessageFromResponse(response, data);
 
           if (
             code === 'VERSION_CONFLICT' ||
@@ -239,66 +347,7 @@ export function useLocalGame() {
         }
 
         const result = data as MoveSuccessResponse;
-        setBoard(cloneBoard(result.board));
-        setMovesRemaining(result.movesRemaining);
-        setMovesUsed(result.movesUsed);
-        setMoveBudget(result.moveBudget);
-        setSolveCount(result.solveCount);
-        setStatus(result.status);
-        setVersion(result.version);
-        setActivity((prev) => [result.activity, ...prev].slice(0, 5));
-        if (result.personalBestMoves !== undefined) {
-          setPersonalBestMoves(result.personalBestMoves);
-        }
-        if (result.personalBestTitle) {
-          setPersonalBestTitle(result.personalBestTitle);
-        }
-        if (result.totalSolves !== undefined) {
-          setTotalSolves(result.totalSolves);
-        }
-        if (result.isNewPersonalBest !== undefined) {
-          setIsNewPersonalBest(result.isNewPersonalBest);
-        }
-        setSnapshot((prev) =>
-          prev
-            ? {
-                ...prev,
-                board: result.board,
-                version: result.version,
-                movesRemaining: result.movesRemaining,
-                movesUsed: result.movesUsed,
-                moveBudget: result.moveBudget,
-                status: result.status,
-                totalMoves: result.totalMoves,
-                solveCount: result.solveCount,
-                recentActivity: [result.activity, ...prev.recentActivity].slice(
-                  0,
-                  5
-                ),
-                personalBestMoves:
-                  result.personalBestMoves ?? prev.personalBestMoves,
-                totalSolves: result.totalSolves ?? prev.totalSolves,
-                ...(result.personalBestTitle
-                  ? { personalBestTitle: result.personalBestTitle }
-                  : {}),
-                ...(result.solvedAt ? { solvedAt: result.solvedAt } : {}),
-              }
-            : prev
-        );
-        const updated = result.board.tiles.find((entry) => entry.id === tile.id);
-        const turned =
-          updated?.type === 'source'
-            ? `Torch facing ${updated.direction ?? '?'}`
-            : updated?.type === 'mirror'
-              ? `${updated.id} · ${MIRROR_LABEL[updated.mirror ?? ''] ?? updated.mirror}`
-              : `Turned ${tile.id}`;
-        setLastAction(
-          result.status === 'solved'
-            ? result.isNewPersonalBest
-              ? `Crystal lit · new best · ${result.movesUsed} moves`
-              : `Crystal lit · ${result.movesUsed} moves`
-            : turned
-        );
+        applyMoveResult(tile, result);
       } catch (error) {
         console.error('Move failed', error);
         setLastAction(
@@ -308,7 +357,7 @@ export function useLocalGame() {
         setSubmitting(false);
       }
     },
-    [board, snapshot, canAct, status, version, silentRefresh]
+    [board, snapshot, canAct, status, version, silentRefresh, applyMoveResult]
   );
 
   const puzzleMeta = {
@@ -325,33 +374,20 @@ export function useLocalGame() {
     puzzleId: snapshot?.puzzleId ?? null,
     board,
     beam,
-    movesRemaining,
     movesUsed,
-    moveBudget,
-    solveCount,
     lastAction,
-    status,
-    version,
     submitting,
-    activity,
-    realtimeConnected: connected,
     canAct,
     isWon,
     isExpired,
     isLocked,
-    isToday,
     timezone: snapshot?.timezone ?? 'UTC',
     resetAt: snapshot?.resetAt ?? '',
-    nextDayKey: snapshot?.nextDayKey ?? '',
-    tomorrowTease: snapshot?.tomorrowTease ?? '',
-    previousTitle: snapshot?.previousTitle,
-    personalBestMoves,
-    personalBestTitle,
-    totalSolves,
     isNewPersonalBest,
+    currentStreak,
+    longestStreak,
     crystalHits: beam?.crystalHits ?? 0,
     crystalRequired: beam?.crystalRequired ?? 1,
-    parResult,
     applyTileAction,
     refreshFromServer,
   } as const;

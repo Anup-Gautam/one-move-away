@@ -20,6 +20,7 @@ import {
   requestsKey,
   runKey,
 } from '../repositories/GameRepository';
+import { nextStreakState, visibleStreak } from '../../shared/streak';
 import { recordTodayLeaderboard } from './PuzzleService';
 
 export type MoveHttpStatus = 400 | 401 | 403 | 404 | 409 | 503;
@@ -250,6 +251,8 @@ export async function submitMove(
       let personalBestTitle: string | undefined;
       let totalSolves = 0;
       let isNewPersonalBest = false;
+      let currentStreak = 0;
+      let longestStreak = 0;
 
       // Read prior stats before commit so the response can include them.
       // Actual write happens after a successful exec to avoid watch conflicts
@@ -259,6 +262,8 @@ export async function submitMove(
         personalBestMoves = priorStats.bestMoves;
         personalBestTitle = priorStats.bestTitle;
         totalSolves = priorStats.totalSolves;
+        currentStreak = visibleStreak(priorStats, daily.dayKey);
+        longestStreak = priorStats.longestStreak;
       }
 
       if (justSolved) {
@@ -271,6 +276,9 @@ export async function submitMove(
         personalBestMoves = projectedBest;
         personalBestTitle = isNewPersonalBest ? daily.title : personalBestTitle;
         totalSolves = (priorStats?.totalSolves ?? 0) + 1;
+        const streak = nextStreakState(priorStats, daily.dayKey);
+        currentStreak = streak.currentStreak;
+        longestStreak = streak.longestStreak;
       }
 
       const response: MoveSuccessResponse = {
@@ -290,6 +298,8 @@ export async function submitMove(
         personalBestMoves,
         totalSolves,
         isNewPersonalBest,
+        currentStreak,
+        longestStreak,
         ...(personalBestTitle ? { personalBestTitle } : {}),
         ...(nextRun.solvedAt ? { solvedAt: nextRun.solvedAt } : {}),
       };
