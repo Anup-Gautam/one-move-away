@@ -1,6 +1,13 @@
 {
   "$schema": "https://developers.reddit.com/schema/config-file.v1.json",
   "name": "one-move-away",
+  "permissions": {
+    "redis": true,
+    "realtime": true,
+    "reddit": {
+      "enable": true
+    }
+  },
   "post": {
     "dir": "dist/client",
     "entrypoints": {
@@ -21,22 +28,44 @@
     "items": [
       {
         "label": "Create a new post",
-        "description": "One Move Away",
+        "description": "Brasslight",
         "location": "subreddit",
         "forUserType": "moderator",
         "endpoint": "/internal/menu/post-create"
       },
       {
-        "label": "Example form",
-        "description": "Show a simple form",
+        "label": "Seed / refresh today's puzzle",
+        "description": "Post today's puzzle if it is not up yet",
         "location": "subreddit",
         "forUserType": "moderator",
-        "endpoint": "/internal/menu/example-form"
+        "endpoint": "/internal/menu/seed-game"
+      },
+      {
+        "label": "Queue upcoming puzzles",
+        "description": "Paste future Brasslight levels",
+        "location": "subreddit",
+        "forUserType": "moderator",
+        "endpoint": "/internal/menu/queue-levels"
+      },
+      {
+        "label": "Queue 30-day lens pack",
+        "description": "Load the local concave/convex/brick month pack",
+        "location": "subreddit",
+        "forUserType": "moderator",
+        "endpoint": "/internal/menu/queue-month-pack"
       }
     ]
   },
   "forms": {
-    "exampleForm": "/internal/form/example-submit"
+    "queueLevels": "/internal/form/queue-levels"
+  },
+  "scheduler": {
+    "tasks": {
+      "publish-due-levels": {
+        "endpoint": "/internal/scheduler/publish-due",
+        "cron": "*/10 * * * *"
+      }
+    }
   },
   "triggers": {
     "onAppInstall": "/internal/triggers/on-app-install"

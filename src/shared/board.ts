@@ -57,7 +57,7 @@ export function replaceTiles(board: Board, nextTiles: Tile[]): Board {
 }
 
 /**
- * Builds a complete 7×7 board of empty cells, then places a directed
+ * Builds a complete 10×10 board of empty cells, then places a directed
  * source and a crystal. Useful for Day 1 validation and later tests.
  */
 export function createMinimalBoard(options?: {
@@ -106,6 +106,74 @@ export function createMinimalBoard(options?: {
     height: BOARD_HEIGHT,
     tiles,
   };
+}
+
+function validateMergerGroups(
+  board: Board,
+  issues: BoardValidationIssue[]
+): void {
+  const groups = new Map<string, Tile[]>();
+  for (const tile of board.tiles) {
+    if (tile.type !== 'merger' || !tile.groupId) {
+      continue;
+    }
+    const list = groups.get(tile.groupId) ?? [];
+    list.push(tile);
+    groups.set(tile.groupId, list);
+  }
+
+  for (const [groupId, tiles] of groups) {
+    if (tiles.length !== 3) {
+      issues.push({
+        code: 'INVALID_MERGER',
+        message: `Merger "${groupId}" must cover exactly 3 tiles`,
+      });
+      continue;
+    }
+
+    const parts = new Set(tiles.map((tile) => tile.part));
+    if (!parts.has('a') || !parts.has('core') || !parts.has('b')) {
+      issues.push({
+        code: 'INVALID_MERGER',
+        message: `Merger "${groupId}" needs parts a, core, and b`,
+      });
+      continue;
+    }
+
+    const direction = tiles[0]?.direction;
+    if (!direction || tiles.some((tile) => tile.direction !== direction)) {
+      issues.push({
+        code: 'INVALID_MERGER',
+        message: `Merger "${groupId}" tiles must share one output direction`,
+      });
+      continue;
+    }
+
+    const core = tiles.find((tile) => tile.part === 'core');
+    const endA = tiles.find((tile) => tile.part === 'a');
+    const endB = tiles.find((tile) => tile.part === 'b');
+    if (!core || !endA || !endB) {
+      continue;
+    }
+
+    const vertical = direction === 'E' || direction === 'W';
+    const aligned = vertical
+      ? endA.x === core.x &&
+        endB.x === core.x &&
+        endA.y === core.y - 1 &&
+        endB.y === core.y + 1
+      : endA.y === core.y &&
+        endB.y === core.y &&
+        endA.x === core.x - 1 &&
+        endB.x === core.x + 1;
+
+    if (!aligned) {
+      issues.push({
+        code: 'INVALID_MERGER',
+        message: `Merger "${groupId}" must be a straight 3-tile lens across its output`,
+      });
+    }
+  }
 }
 
 export function validateBoard(board: Board): BoardValidationResult {
@@ -169,34 +237,70 @@ export function validateBoard(board: Board): BoardValidationResult {
 
     if (tile.type === 'crystal') {
       crystals.push(tile);
+      if (
+        tile.requiredHits !== undefined &&
+        tile.requiredHits !== 1 &&
+        tile.requiredHits !== 2
+      ) {
+        issues.push({
+          code: 'INVALID_CRYSTAL',
+          message: `Crystal "${tile.id}" requiredHits must be 1 or 2`,
+        });
+      }
     }
 
-    if (tile.type === 'mirror' && !tile.mirror) {
+    if (
+      tile.type === 'mirror' &&
+      tile.mirror !== 'left' &&
+      tile.mirror !== 'right' &&
+      tile.mirror !== 'through' &&
+      tile.mirror !== 'back'
+    ) {
       issues.push({
         code: 'INVALID_MIRROR',
-        message: `Mirror "${tile.id}" must define a mirror kind`,
+        message: `Mirror "${tile.id}" must be left, right, through, or back`,
       });
     }
 
-    if (tile.type === 'gate' && typeof tile.open !== 'boolean') {
+    if (tile.type === 'concave' || tile.type === 'convex') {
+      if (!tile.direction) {
+        issues.push({
+          code: 'INVALID_LENS',
+          message: `${tile.type === 'concave' ? 'Concave' : 'Convex'} mirror "${tile.id}" must define a direction`,
+        });
+      }
+    }
+
+    if (tile.type === 'emitter' && !tile.direction) {
       issues.push({
-        code: 'INVALID_GATE',
-        message: `Gate "${tile.id}" must define open: boolean`,
+        code: 'INVALID_EMITTER',
+        message: `Emitter "${tile.id}" must define a direction`,
       });
     }
 
-    if (tile.type === 'switch') {
+    if (tile.type === 'merger') {
+      if (!tile.groupId || !tile.part || !tile.direction) {
+        issues.push({
+          code: 'INVALID_MERGER',
+          message: `Merger "${tile.id}" needs a group, a part, and an output direction`,
+        });
+      }
+    }
+
+    if (tile.type === 'circuit') {
       if (!tile.targetId) {
         issues.push({
-          code: 'INVALID_SWITCH',
-          message: `Switch "${tile.id}" must define targetId`,
+          code: 'INVALID_CIRCUIT',
+          message: `Circuit "${tile.id}" must define targetId`,
         });
       } else {
-        const target = board.tiles.find((candidate) => candidate.id === tile.targetId);
-        if (!target || target.type !== 'gate') {
+        const target = board.tiles.find(
+          (candidate) => candidate.id === tile.targetId
+        );
+        if (!target || target.type !== 'emitter') {
           issues.push({
-            code: 'INVALID_SWITCH',
-            message: `Switch "${tile.id}" must target an existing gate`,
+            code: 'INVALID_CIRCUIT',
+            message: `Circuit "${tile.id}" must target an existing emitter`,
           });
         }
       }
@@ -215,6 +319,8 @@ export function validateBoard(board: Board): BoardValidationResult {
     });
   }
 
+  validateMergerGroups(board, issues);
+
   if (crystals.length === 0) {
     issues.push({
       code: 'MISSING_CRYSTAL',
@@ -232,4 +338,25 @@ export function validateBoard(board: Board): BoardValidationResult {
   }
 
   return { ok: true };
+}
+
+/** Stable identity for a layout, used to avoid posting the same board twice. */
+export function layoutSignature(board: Board): string {
+  return board.tiles
+    .filter((tile) => tile.type !== 'empty')
+    .map((tile) =>
+      [
+        tile.id,
+        tile.type,
+        tile.x,
+        tile.y,
+        tile.mirror ?? '',
+        tile.direction ?? '',
+        tile.targetId ?? '',
+        tile.groupId ?? '',
+        tile.part ?? '',
+      ].join(':')
+    )
+    .sort()
+    .join('|');
 }

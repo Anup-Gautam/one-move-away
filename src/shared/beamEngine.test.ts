@@ -1,11 +1,10 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { createMinimalBoard } from './board.ts';
-import {
-  REFLECTION,
-  reflectDirection,
-  traceBeam,
-} from './beamEngine.ts';
+import { BOARD_WIDTH } from './constants.ts';
+import { mirrorExit, traceBeam } from './beamEngine.ts';
+import { MIRROR_MODES } from './constants.ts';
+import type { Direction } from './types.ts';
 import type { Board, Tile } from './types.ts';
 
 function replaceTile(board: Board, next: Tile): Board {
@@ -17,27 +16,36 @@ function replaceTile(board: Board, next: Tile): Board {
   };
 }
 
-describe('reflectDirection', () => {
-  it('maps slash reflections', () => {
-    assert.equal(reflectDirection('/', 'E'), 'N');
-    assert.equal(reflectDirection('/', 'N'), 'E');
-    assert.equal(reflectDirection('/', 'W'), 'S');
-    assert.equal(reflectDirection('/', 'S'), 'W');
+describe('mirrorExit', () => {
+  it('turns a cardinal beam left or right', () => {
+    assert.equal(mirrorExit('left', 'E'), 'N');
+    assert.equal(mirrorExit('left', 'N'), 'W');
+    assert.equal(mirrorExit('left', 'W'), 'S');
+    assert.equal(mirrorExit('left', 'S'), 'E');
+    assert.equal(mirrorExit('right', 'E'), 'S');
+    assert.equal(mirrorExit('right', 'S'), 'W');
+    assert.equal(mirrorExit('right', 'W'), 'N');
+    assert.equal(mirrorExit('right', 'N'), 'E');
   });
 
-  it('maps backslash reflections', () => {
-    assert.equal(reflectDirection('\\', 'E'), 'S');
-    assert.equal(reflectDirection('\\', 'S'), 'E');
-    assert.equal(reflectDirection('\\', 'W'), 'N');
-    assert.equal(reflectDirection('\\', 'N'), 'W');
+  it('passes a beam through or bounces it back', () => {
+    assert.equal(mirrorExit('through', 'E'), 'E');
+    assert.equal(mirrorExit('back', 'E'), 'W');
+    assert.equal(mirrorExit('back', 'N'), 'S');
   });
 
-  it('covers every direction for both mirror kinds', () => {
-    for (const kind of Object.keys(REFLECTION) as Array<keyof typeof REFLECTION>) {
-      for (const direction of Object.keys(REFLECTION[kind]) as Array<
-        keyof (typeof REFLECTION)[typeof kind]
-      >) {
-        assert.ok(reflectDirection(kind, direction));
+  it('folds a diagonal lens beam onto a cardinal', () => {
+    assert.equal(mirrorExit('left', 'NE'), 'N');
+    assert.equal(mirrorExit('right', 'NE'), 'E');
+    assert.equal(mirrorExit('through', 'SE'), 'SE');
+    assert.equal(mirrorExit('back', 'SE'), 'NW');
+  });
+
+  it('covers every mode and cardinal direction', () => {
+    const directions: Direction[] = ['N', 'E', 'S', 'W'];
+    for (const mode of MIRROR_MODES) {
+      for (const direction of directions) {
+        assert.ok(mirrorExit(mode, direction));
       }
     }
   });
@@ -55,11 +63,14 @@ describe('traceBeam', () => {
     assert.equal(result.hitCrystal, false);
     assert.equal(result.terminatedBy, 'boundary');
     assert.deepEqual(result.segments[0]?.from, { x: 0, y: 3 });
-    assert.deepEqual(result.segments.at(-1)?.to, { x: 6, y: 3 });
-    assert.equal(result.segments.length, 6);
+    assert.deepEqual(result.segments.at(-1)?.to, {
+      x: BOARD_WIDTH - 1,
+      y: 3,
+    });
+    assert.equal(result.segments.length, BOARD_WIDTH - 1);
   });
 
-  it('reflects eastbound light north with a slash mirror', () => {
+  it('turns eastbound light north with a left mirror', () => {
     let board = createMinimalBoard({
       source: { x: 0, y: 3, direction: 'E' },
       crystal: { x: 6, y: 0 },
@@ -69,7 +80,7 @@ describe('traceBeam', () => {
       type: 'mirror',
       x: 2,
       y: 3,
-      mirror: '/',
+      mirror: 'left',
     });
 
     const result = traceBeam(board);
@@ -86,7 +97,7 @@ describe('traceBeam', () => {
     );
   });
 
-  it('reflects eastbound light south with a backslash mirror', () => {
+  it('turns eastbound light south with a right mirror', () => {
     let board = createMinimalBoard({
       source: { x: 0, y: 3, direction: 'E' },
       crystal: { x: 6, y: 0 },
@@ -96,7 +107,7 @@ describe('traceBeam', () => {
       type: 'mirror',
       x: 2,
       y: 3,
-      mirror: '\\',
+      mirror: 'right',
     });
 
     const result = traceBeam(board);
@@ -112,43 +123,125 @@ describe('traceBeam', () => {
     );
   });
 
-  it('stops at a closed gate', () => {
+  it('stops on a circuit and leaves the linked torch dark until the beam lands', () => {
     let board = createMinimalBoard({
       source: { x: 0, y: 3, direction: 'E' },
-      crystal: { x: 6, y: 3 },
+      crystal: { x: 6, y: 0 },
     });
     board = replaceTile(board, {
-      id: 'gate_1',
-      type: 'gate',
+      id: 'circuit_1',
+      type: 'circuit',
       x: 2,
-      y: 3,
-      open: false,
+      y: 4,
+      targetId: 'emitter_1',
+    });
+    board = replaceTile(board, {
+      id: 'emitter_1',
+      type: 'emitter',
+      x: 6,
+      y: 2,
+      direction: 'N',
     });
 
-    const result = traceBeam(board);
+    const missed = traceBeam(board);
+    assert.equal(missed.hitCrystal, false);
+    assert.equal(missed.terminatedBy, 'boundary');
+    assert.deepEqual(missed.poweredCircuitIds, []);
+    assert.deepEqual(missed.poweredEmitterIds, []);
 
-    assert.equal(result.hitCrystal, false);
-    assert.equal(result.terminatedBy, 'gate');
-    assert.deepEqual(result.segments.at(-1)?.to, { x: 2, y: 3 });
+    board = replaceTile(board, {
+      id: 'mirror_1',
+      type: 'mirror',
+      x: 2,
+      y: 3,
+      mirror: 'right',
+    });
+
+    const hit = traceBeam(board);
+    assert.equal(hit.paths[0]?.hitCrystal, false);
+    assert.equal(hit.paths[0]?.terminatedBy, 'circuit');
+    assert.deepEqual(hit.poweredCircuitIds, ['circuit_1']);
+    assert.deepEqual(hit.poweredEmitterIds, ['emitter_1']);
+    assert.equal(hit.paths.length, 2);
+    assert.equal(hit.paths[1]?.originId, 'emitter_1');
+    assert.equal(hit.paths[1]?.hitCrystal, true);
+    assert.equal(hit.hitCrystal, true);
+    assert.equal(hit.terminatedBy, 'crystal');
   });
 
-  it('passes through an open gate', () => {
+  it('sends light through a concave lens at two 45° angles', () => {
     let board = createMinimalBoard({
       source: { x: 0, y: 3, direction: 'E' },
       crystal: { x: 6, y: 3 },
     });
     board = replaceTile(board, {
-      id: 'gate_1',
-      type: 'gate',
-      x: 2,
+      id: 'crystal',
+      type: 'crystal',
+      x: 6,
       y: 3,
-      open: true,
+      requiredHits: 2,
+    });
+    board = replaceTile(board, {
+      id: 'concave_1',
+      type: 'concave',
+      x: 1,
+      y: 3,
+      direction: 'E',
+    });
+    board = replaceTile(board, {
+      id: 'north_catch',
+      type: 'mirror',
+      x: 3,
+      y: 1,
+      mirror: 'right',
+    });
+    board = replaceTile(board, {
+      id: 'north_drop',
+      type: 'mirror',
+      x: 6,
+      y: 1,
+      mirror: 'right',
+    });
+    board = replaceTile(board, {
+      id: 'south_catch',
+      type: 'mirror',
+      x: 3,
+      y: 5,
+      mirror: 'right',
     });
 
-    const result = traceBeam(board);
+    const partial = traceBeam(board);
+    assert.equal(
+      partial.segments.some(
+        (segment) =>
+          segment.from.x === 1 &&
+          segment.from.y === 3 &&
+          segment.to.x === 2 &&
+          segment.to.y === 2
+      ),
+      true
+    );
+    assert.equal(partial.crystalHits, 1);
+    assert.equal(partial.hitCrystal, false);
 
-    assert.equal(result.hitCrystal, true);
-    assert.equal(result.terminatedBy, 'crystal');
+    board = replaceTile(board, {
+      id: 'south_catch',
+      type: 'mirror',
+      x: 3,
+      y: 5,
+      mirror: 'left',
+    });
+    board = replaceTile(board, {
+      id: 'south_rise',
+      type: 'mirror',
+      x: 6,
+      y: 5,
+      mirror: 'left',
+    });
+
+    const solved = traceBeam(board);
+    assert.equal(solved.crystalHits, 2);
+    assert.equal(solved.hitCrystal, true);
   });
 
   it('stops at a wall', () => {
@@ -194,28 +287,28 @@ describe('traceBeam', () => {
       type: 'mirror',
       x: 3,
       y: 3,
-      mirror: '/',
+      mirror: 'left',
     });
     board = replaceTile(board, {
       id: 'm2',
       type: 'mirror',
       x: 3,
       y: 1,
-      mirror: '\\',
+      mirror: 'left',
     });
     board = replaceTile(board, {
       id: 'm3',
       type: 'mirror',
       x: 1,
       y: 1,
-      mirror: '/',
+      mirror: 'left',
     });
     board = replaceTile(board, {
       id: 'm4',
       type: 'mirror',
       x: 1,
       y: 3,
-      mirror: '\\',
+      mirror: 'left',
     });
 
     const result = traceBeam(board);
@@ -235,9 +328,58 @@ describe('traceBeam', () => {
       type: 'mirror',
       x: 4,
       y: 3,
-      mirror: '/',
+      mirror: 'left',
     });
 
     assert.deepEqual(traceBeam(board), traceBeam(board));
+  });
+
+  it('merges two lens beams into one outgoing laser', () => {
+    let board = createMinimalBoard({
+      source: { x: 0, y: 3, direction: 'E' },
+      crystal: { x: 6, y: 3 },
+    });
+    board = replaceTile(board, {
+      id: 'concave_1',
+      type: 'concave',
+      x: 1,
+      y: 3,
+      direction: 'E',
+    });
+    board = replaceTile(board, {
+      id: 'wing_a',
+      type: 'merger',
+      x: 2,
+      y: 2,
+      direction: 'E',
+      groupId: 'lens',
+      part: 'a',
+    });
+    board = replaceTile(board, {
+      id: 'core',
+      type: 'merger',
+      x: 2,
+      y: 3,
+      direction: 'E',
+      groupId: 'lens',
+      part: 'core',
+    });
+    board = replaceTile(board, {
+      id: 'wing_b',
+      type: 'merger',
+      x: 2,
+      y: 4,
+      direction: 'E',
+      groupId: 'lens',
+      part: 'b',
+    });
+
+    const result = traceBeam(board);
+    assert.deepEqual(result.poweredMergerIds, ['lens']);
+    assert.equal(result.hitCrystal, true);
+    assert.equal(
+      result.paths.some((path) => path.originId === 'merger-lens' && path.hitCrystal),
+      true
+    );
   });
 });

@@ -12,7 +12,7 @@ import {
 } from './board.ts';
 
 describe('createMinimalBoard', () => {
-  it('creates a full 7×7 board with 49 tiles', () => {
+  it('creates a full 10×10 board with 100 tiles', () => {
     const board = createMinimalBoard();
 
     assert.equal(board.width, BOARD_WIDTH);
@@ -34,7 +34,7 @@ describe('createMinimalBoard', () => {
 });
 
 describe('validateBoard', () => {
-  it('rejects boards that are not 7×7', () => {
+  it('rejects boards that are not 10×10', () => {
     const board = createMinimalBoard();
     board.width = 5;
     board.height = 5;
@@ -85,19 +85,19 @@ describe('validateBoard', () => {
     assert.ok(result.issues.some((issue) => issue.code === 'DUPLICATE_ID'));
   });
 
-  it('rejects switches that do not target a gate', () => {
+  it('rejects circuits that do not target an emitter', () => {
     const board = createMinimalBoard();
     const empty = board.tiles.find(
       (tile) => tile.type === 'empty' && tile.x === 1 && tile.y === 1
     );
     assert.ok(empty);
-    empty.type = 'switch';
-    empty.id = 'switch_1';
-    empty.targetId = 'missing_gate';
+    empty.type = 'circuit';
+    empty.id = 'circuit_1';
+    empty.targetId = 'missing_emitter';
 
     const result = validateBoard(board);
     assert.equal(result.ok, false);
     assert.ok(!result.ok);
-    assert.ok(result.issues.some((issue) => issue.code === 'INVALID_SWITCH'));
+    assert.ok(result.issues.some((issue) => issue.code === 'INVALID_CIRCUIT'));
   });
 });

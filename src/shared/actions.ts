@@ -1,4 +1,28 @@
-import type { Board, MoveAction, Tile } from './types.ts';
+import { DIRECTIONS, MIRROR_MODES } from './constants.ts';
+import type { Board, Direction, MirrorMode, MoveAction, Tile } from './types.ts';
+
+/** Next mirror setting. Order is left → right → through → back. */
+export function nextMirrorMode(mode: string | undefined): MirrorMode {
+  if (mode === '/' || mode === 'left') {
+    return 'right';
+  }
+  if (mode === '\\' || mode === 'right') {
+    return 'through';
+  }
+  if (mode === 'through') {
+    return 'back';
+  }
+  if (mode === 'back') {
+    return 'left';
+  }
+  return MIRROR_MODES[0];
+}
+
+/** Next torch facing. Order is N → E → S → W. */
+export function nextDirection(direction: Direction): Direction {
+  const index = DIRECTIONS.indexOf(direction);
+  return DIRECTIONS[(index + 1) % DIRECTIONS.length] ?? 'E';
+}
 
 function updateTiles(
   board: Board,
@@ -35,24 +59,19 @@ export function applyMove(board: Board, action: MoveAction): Board {
     }
 
     changes.set(selected.id, {
-      mirror: selected.mirror === '/' ? '\\' : '/',
+      mirror: nextMirrorMode(selected.mirror),
     });
-  } else if (action.type === 'TOGGLE_SWITCH') {
-    if (selected.type !== 'switch' || !selected.targetId) {
+  } else if (action.type === 'ROTATE_SOURCE') {
+    if (selected.type !== 'source' || !selected.direction) {
       throw new Error('INVALID_ACTION');
     }
 
-    const gate = board.tiles.find((tile) => tile.id === selected.targetId);
-    if (!gate || gate.type !== 'gate') {
-      throw new Error('INVALID_GATE');
-    }
-
-    changes.set(gate.id, {
-      open: !gate.open,
+    changes.set(selected.id, {
+      direction: nextDirection(selected.direction),
     });
   } else {
-    const _exhaustive: never = action;
-    throw new Error(`INVALID_ACTION: ${JSON.stringify(_exhaustive)}`);
+    const unreachable: never = action;
+    throw new Error(`INVALID_ACTION:${String(unreachable)}`);
   }
 
   return updateTiles(board, changes);
